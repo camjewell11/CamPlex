@@ -206,7 +206,17 @@ export async function renderPlayer(main, { id, params }) {
     // Plex copies AV1 video but its DASH manifest declares it as H.264 (codecs="avc1..."), and
     // the SourceBuffer then rejects the first AV1 segment. Rewrite the video codecs in the manifest.
     let av1Codec = '';
+    const align = lateTrackAligner();
     player.addResponseInterceptor(async (res) => {
+      const seg = res?.request?.customData?.request;
+      if (seg && (seg.mediaType === 'audio' || seg.mediaType === 'video')) {
+        try {
+          align(seg, res.data);
+        } catch (e) {
+          console.warn(`late track alignment skipped: ${e.message}`);
+        }
+        return res;
+      }
       if (!av1Codec || !/start\.mpd/.test(res?.url || res?.request?.url || '')) return res;
       const text = typeof res.data === 'string' ? res.data : new TextDecoder().decode(res.data);
       res.data = text.replace(/<Representation[^>]*mimeType="video\/[^>]*>/g, (tag) => tag.replace(/codecs="avc1[^"]*"/, `codecs="${av1Codec}"`));
@@ -1213,6 +1223,90 @@ function versionLabel(m) {
 function versionNote(m) {
   const size = m.Part?.[0]?.size;
   return [(m.container || '').toUpperCase(), m.bitrate ? `${(m.bitrate / 1000).toFixed(1)} Mbps` : '', size ? `${(size / 1024 ** 3).toFixed(2)} GB` : ''].filter(Boolean).join(', ');
+}
+
+// A track that starts late in the file (The Pitt S02E08: audio 4.1 s after the video) reaches the
+// DASH stream with the delay only as an empty edit in that track's init segment. Plex's first
+// transcode numbers the track's fragments from 0, and Chromium ignores empty edits, so the track
+// plays early by the delay. A transcode that Plex starts for a seek numbers fragments from the real
+// time, so those fragments must stay as they are. The aligner reads the delay from each init
+// segment and adds it to the tfdt of each fragment that the delay moves closer to its expected
+// start: the other track's fragment with the same number when known, else dash.js's start time.
+// It edits the response bytes in place.
+function lateTrackAligner() {
+  const tracks = {}; // mediaType -> { late (s), scale (ticks per s) }
+  const starts = { audio: new Map(), video: new Map() }; // fragment number -> start (s)
+  return (seg, data) => {
+    const bytes = data instanceof ArrayBuffer ? new DataView(data) : ArrayBuffer.isView(data) ? new DataView(data.buffer, data.byteOffset, data.byteLength) : null;
+    if (!bytes) return;
+    const type = seg.mediaType;
+    if (seg.type === 'InitializationSegment') {
+      tracks[type] = readInit(bytes);
+      return;
+    }
+    if (seg.type !== 'MediaSegment' || !tracks[type]?.scale) return;
+    const { late, scale } = tracks[type];
+    const tfdt = findBox(bytes, 0, bytes.byteLength, 'tfdt');
+    if (tfdt == null) return;
+    const v1 = bytes.getUint8(tfdt) === 1;
+    const ticks = v1 ? Number(bytes.getBigUint64(tfdt + 4)) : bytes.getUint32(tfdt + 4);
+    let at = ticks / scale;
+    if (late > 0.05) {
+      const other = starts[type === 'audio' ? 'video' : 'audio'].get(seg.index);
+      const expected = other ?? seg.startTime;
+      // A first-transcode fragment 0 always starts at 0, so it always needs the delay.
+      if (seg.index === 0 || (Number.isFinite(expected) && Math.abs(at + late - expected) < Math.abs(at - expected))) {
+        const moved = ticks + Math.round(late * scale);
+        if (v1) bytes.setBigUint64(tfdt + 4, BigInt(moved));
+        else if (moved < 2 ** 32) bytes.setUint32(tfdt + 4, moved);
+        else return;
+        at = moved / scale;
+      }
+    }
+    starts[type].set(seg.index, at);
+  };
+}
+
+const MP4_CONTAINERS = new Set(['moov', 'trak', 'mdia', 'edts', 'moof', 'traf']);
+
+// Offset of the first box of this type (its payload, after the size and type), searching inside
+// container boxes. Returns null when there is none.
+function findBox(dv, start, end, want) {
+  for (let i = start; i + 8 <= end; ) {
+    let size = dv.getUint32(i);
+    let head = 8;
+    if (size === 1) {
+      size = Number(dv.getBigUint64(i + 8));
+      head = 16;
+    } else if (size === 0) size = end - i;
+    if (size < head || i + size > end) return null;
+    const type = String.fromCharCode(dv.getUint8(i + 4), dv.getUint8(i + 5), dv.getUint8(i + 6), dv.getUint8(i + 7));
+    if (type === want) return i + head;
+    if (MP4_CONTAINERS.has(type)) {
+      const hit = findBox(dv, i + head, i + size, want);
+      if (hit != null) return hit;
+    }
+    i += size;
+  }
+  return null;
+}
+
+// The track's timescale (mdhd) and its start delay in seconds: the length of a leading empty edit
+// (media time -1) in elst, which is in the movie timescale (mvhd).
+function readInit(dv) {
+  const end = dv.byteLength;
+  const timescale = (box) => (box == null ? 0 : dv.getUint32(box + (dv.getUint8(box) === 1 ? 20 : 12)));
+  const scale = timescale(findBox(dv, 0, end, 'mdhd'));
+  const movieScale = timescale(findBox(dv, 0, end, 'mvhd'));
+  const elst = findBox(dv, 0, end, 'elst');
+  let late = 0;
+  if (elst != null && movieScale && dv.getUint32(elst + 4) > 0) {
+    const v1 = dv.getUint8(elst) === 1;
+    const duration = v1 ? Number(dv.getBigUint64(elst + 8)) : dv.getUint32(elst + 8);
+    const mediaTime = v1 ? Number(dv.getBigInt64(elst + 16)) : dv.getInt32(elst + 12);
+    if (mediaTime === -1) late = duration / movieScale;
+  }
+  return { late, scale };
 }
 
 // An RFC 6381 codecs string for AV1 Main profile: av01.<profile>.<level><tier>.<bit depth>. The
