@@ -186,6 +186,13 @@ export async function renderPlayer(main, { id, params }) {
   // position instead of failing, at most once a minute.
   const DOWNLOAD_ERRORS = new Set([25, 26, 27, 28]);
   let lastRestart = 0;
+  // Chromium refuses some copied H.264 that Plex's own decoder accepts, for example a broadcast
+  // recording cut mid-stream whose first keyframe refers to missing frames ("mmco: unref short
+  // failure"; Call the Midwife S13E08). On a decode error with copied video, the player starts
+  // again once with Plex converting the video (convertFallback), as the 1080p quality does.
+  let convertFallback = false;
+  let videoCopied = false;
+  const DECODE_ERROR = 3;
 
   function start(atSec, { paused = false } = {}) {
     if (dash) {
@@ -195,7 +202,8 @@ export async function renderPlayer(main, { id, params }) {
     }
     loading.hidden = false;
     message.hidden = true;
-    const opts = { burn, quality: prefs.quality, mediaIndex };
+    const opts = { burn, quality: convertFallback && prefs.quality === 'original' ? '1080' : prefs.quality, mediaIndex };
+    videoCopied = false;
     const url = plex.manifestUrl(item.ratingKey, session, opts);
     const player = dashjs.MediaPlayer().create();
     dash = player;
@@ -239,6 +247,14 @@ export async function renderPlayer(main, { id, params }) {
         setTimeout(() => player === dash && start(at, { paused: wasPaused }));
         return;
       }
+      if (code === DECODE_ERROR && videoCopied && !convertFallback) {
+        convertFallback = true;
+        // The decode error itself pauses the video element, so video.paused says nothing here.
+        const at = video.currentTime;
+        console.warn(`dash error ${code} on copied video: starting again with Plex converting the video at ${at.toFixed(1)} s`);
+        setTimeout(() => player === dash && start(at));
+        return;
+      }
       // dash.js puts the request URL, which carries the Plex token, into the message. Keep only the text before it.
       const detail = String(e?.error?.message || '').split(/\s*https?:\/\//)[0].trim();
       console.error(`dash error ${code}: ${detail}`);
@@ -256,6 +272,7 @@ export async function renderPlayer(main, { id, params }) {
         const s = d.Metadata?.[0]?.Media?.[0]?.Part?.[0]?.Stream || [];
         const v = s.find((x) => x.streamType === 1);
         if (v?.codec === 'av1') av1Codec = av1CodecString(v.height || media.height, v.bitDepth || 8);
+        if (player === dash) videoCopied = v?.decision === 'copy';
         decisionText = s
           .filter((x) => x.streamType < 3)
           .map((x) => `${x.streamType === 1 ? 'Video' : 'Audio'}: ${x.decision === 'copy' ? 'copied' : 'converted'} as ${x.codec.toUpperCase()}${x.channels ? ` ${x.channels} ch` : ''}`)
@@ -796,6 +813,7 @@ export async function renderPlayer(main, { id, params }) {
   }
   async function chooseQuality(k) {
     prefs.quality = k;
+    convertFallback = false;
     await savePrefs();
     start(video.currentTime);
   }
