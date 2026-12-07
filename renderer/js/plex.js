@@ -14,7 +14,7 @@ export class Plex {
       'X-Plex-Version': this.version,
       'X-Plex-Client-Identifier': this.clientId,
       'X-Plex-Platform': 'Generic',
-      'X-Plex-Device': window.marquee?.platform === 'darwin' ? 'macOS' : 'Windows',
+      'X-Plex-Device': { darwin: 'macOS', ios: 'iPhone', web: 'Web' }[window.marquee?.platform] || 'Windows',
       'X-Plex-Device-Name': 'Marquee',
       'X-Plex-Token': this.token,
     };
@@ -289,7 +289,7 @@ export class Plex {
   static profileExtra() {
     const video = ['h264', ...decodableVideoCodecs()].join(',');
     return [
-      `add-transcode-target(type=videoProfile&context=streaming&protocol=dash&container=mp4&videoCodec=${video}&audioCodec=aac,opus,flac,mp3&replace=true)`,
+      `add-transcode-target(type=videoProfile&context=streaming&protocol=dash&container=mp4&videoCodec=${video}&audioCodec=${playableAudioCodecs().join(',')}&replace=true)`,
       'add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitDepth&value=10&replace=true)',
       'add-limitation(scope=videoTranscodeTarget&scopeName=*&scopeType=videoAudioCodec&context=streaming&protocol=*&type=upperBound&name=audio.channels&value=8&onlyTranscodes=true&replace=true)',
     ].join('+');
@@ -413,11 +413,25 @@ export function imageOf(item, type) {
   return item?.Image?.find((i) => i.type === type)?.url || null;
 }
 
+// MediaSource on desktop browsers; ManagedMediaSource on an iPhone (Safari has no MediaSource there).
+function isTypeSupported(type) {
+  const MS = window.MediaSource || window.ManagedMediaSource;
+  return !!MS && MS.isTypeSupported(type);
+}
+// Audio codecs Plex may send in the stream. Chromium plays all four; Safari might not play Opus or
+// FLAC in MP4, so each is checked. AAC always stays.
+let audioCache = null;
+export function playableAudioCodecs() {
+  if (audioCache) return audioCache;
+  const checks = { opus: 'audio/mp4; codecs="opus"', flac: 'audio/mp4; codecs="flac"', mp3: 'audio/mp4; codecs="mp4a.6B"' };
+  audioCache = ['aac', ...Object.keys(checks).filter((c) => isTypeSupported(checks[c]))];
+  return audioCache;
+}
 // Video codecs, beyond H.264, that this computer's Chromium can decode through Media Source Extensions.
 let codecCache = null;
 export function decodableVideoCodecs() {
   if (codecCache) return codecCache;
-  const ok = (type) => typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(type);
+  const ok = isTypeSupported;
   codecCache = [];
   if (ok('video/mp4; codecs="hvc1.2.4.L153.B0"') || ok('video/mp4; codecs="hev1.2.4.L153.B0"')) codecCache.push('hevc');
   if (ok('video/mp4; codecs="av01.0.08M.10"')) codecCache.push('av1');

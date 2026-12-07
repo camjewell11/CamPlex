@@ -8,6 +8,7 @@ import { pageHref } from '../components.js';
 import { loadBif } from '../bif.js';
 import * as pip from '../pip.js';
 import { setRemote, clearRemote } from '../remote.js';
+import { toast } from '../menu.js';
 
 const TEXT_SUBS = new Set(['srt', 'subrip', 'ass', 'ssa', 'webvtt', 'vtt', 'text']);
 // The app shows a subtitle itself only when it's a separate text file that Plex can send whole.
@@ -969,8 +970,21 @@ export async function renderPlayer(main, { id, params }) {
     if (parked) endBackground();
   }
   function togglePip() {
+    // In a browser, the pop-out window doesn't exist; use the browser's own picture-in-picture.
+    if (window.marquee.web) return nativePip();
     if (inPip) returnFromPip();
     else enterPip();
+  }
+  async function nativePip() {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (video.requestPictureInPicture && document.pictureInPictureEnabled) await video.requestPictureInPicture();
+      else if (video.webkitSetPresentationMode) {
+        video.webkitSetPresentationMode(video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+      } else toast('This browser doesn’t support picture-in-picture.', { error: true });
+    } catch (e) {
+      toast(e.message || String(e), { error: true });
+    }
   }
 
   // ---------- mini player ----------

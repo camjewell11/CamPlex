@@ -9,6 +9,7 @@ import { watchlistButton } from './watchlist.js';
 import { playOnButton } from '../remote.js';
 import { showMenu, watchedItem, continueItem, playlistItem, serverItems, starRating } from '../menu.js';
 import { downloadItems } from '../downloads.js';
+import { seerrPage, requestState, requestMore, reportIssue } from '../seerr.js';
 
 // Draws the page again after a change (the scroll position stays).
 function redraw(delay = 0) {
@@ -107,7 +108,8 @@ function plate(item, show, audio) {
       watchlistButton(item),
       playOnButton(item),
       audio ? audio.button : null,
-      moreButton(item),
+      item.type === 'show' ? requestMoreButton(item) : null,
+      moreButton(item, show),
     ),
     item.type === 'movie' || item.type === 'show' || item.type === 'episode' ? h('div', { class: 'your-rating' }, h('span', { class: 'muted' }, 'Your rating'), starRating(item)) : null,
     people.length ? h('div', { class: 'people' }, people) : null,
@@ -131,7 +133,34 @@ function nextAiringLine(show) {
 }
 
 // The More menu: shuffle, playlists, Continue watching, and the server tools.
-function moreButton(item) {
+// "Request more episodes": shown when Seerr has seasons of this show that nobody has requested.
+// It opens a dialog to pick the seasons, and hides once nothing is left to request. When Seerr
+// refuses the automatic sign-in, the button still shows, and choosing it asks the user to sign in.
+function requestMoreButton(show) {
+  const btn = h('button', { class: 'button glass', hidden: true }, svg('plus', 16), 'Request more episodes');
+  const label = (n) => (btn.title = `${n} season${n === 1 ? '' : 's'} not requested in Seerr`);
+  btn.addEventListener('click', () =>
+    requestMore(show, (left) => {
+      btn.hidden = !left.length;
+      label(left.length);
+    }),
+  );
+  requestState(show)
+    .then((r) => {
+      if (r?.signin) {
+        btn.title = 'Sign in to Seerr to see which seasons you can request';
+        btn.hidden = false;
+      } else if (r?.seasons.length) {
+        label(r.seasons.length);
+        btn.hidden = false;
+      }
+    })
+    .catch((e) => console.warn('seerr', e));
+  return btn;
+}
+
+function moreButton(item, show) {
+  const seerr = seerrPage(item, show);
   const btn = h('button', { class: 'button glass icon-only', 'aria-label': 'More actions', title: 'More' }, svg('more', 18));
   btn.addEventListener('click', () =>
     showMenu(
@@ -143,6 +172,8 @@ function moreButton(item) {
         '-',
         ...(downloadItems(item).length ? [...downloadItems(item), '-'] : []),
         ...serverItems(item, (kind) => redraw(kind === 'matched' ? 2500 : 300)),
+        seerr ? '-' : null,
+        seerr ? { label: 'Report an issue', icon: 'flag', run: () => reportIssue(item, show) } : null,
       ],
       { label: 'More actions' },
     ),

@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('marquee', {
   },
   // plex.tv requests with the user's account token (watchlist, Discover, and Plex Home).
   plexTv: (url, method) => ipcRenderer.invoke('plextv:request', { url, method }),
+  // Seerr (requests and issues), signed in automatically with the user's Plex token.
+  seerr: (base, path, method, body) => ipcRenderer.invoke('seerr:call', { base, path, method, body }),
   home: {
     users: () => ipcRenderer.invoke('home:users'),
     switchTo: (uuid, pin) => ipcRenderer.invoke('home:switch', { uuid, pin }),

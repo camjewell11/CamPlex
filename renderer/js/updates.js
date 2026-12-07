@@ -5,6 +5,7 @@ import { state, savePrefs } from './app.js';
 import { dialog, toast } from './menu.js';
 
 export function initUpdates() {
+  if (window.marquee.web) return;
   window.marquee.updates.on('available', (r) => offer(r));
   window.marquee.updates.on('progress', (p) => {
     if (p.installing) toast('Installing the update. Marquee restarts in a moment.');
@@ -30,6 +31,7 @@ async function install() {
 
 // Settings: the version, a Check now button, and the start-up check toggle (on by default).
 export function updatesPanel() {
+  if (window.marquee.web) return null;
   const { prefs } = state;
   const status = h('small', {}, '');
   const check = h('button', { class: 'button glass' }, 'Check for updates');

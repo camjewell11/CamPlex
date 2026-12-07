@@ -180,6 +180,59 @@ async function plexTv(url, method = 'GET') {
   return { status: r.status, text: await r.text() };
 }
 
+// ---------- Seerr ----------
+// Marquee signs in to Seerr automatically with the user's Plex token (Seerr's /auth/plex) and
+// keeps the session cookie here, so the renderer never sees it. Seerr doesn't allow requests from
+// other web origins, so this goes through the main process rather than the page. When Seerr
+// refuses the sign-in, the result is { signin: true } and the renderer asks the user to sign in
+// on the Seerr site once.
+const seerrCookies = new Map(); // "<base>|<user token>" -> cookie
+async function seerrLogin(base, userToken) {
+  const r = await fetch(`${base}/api/v1/auth/plex`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ authToken: userToken }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!r.ok) {
+    const body = await r.json().catch(() => null);
+    return { error: body?.message || `HTTP ${r.status}` };
+  }
+  const cookie = r.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
+  return cookie ? { cookie } : { error: 'Seerr did not return a session.' };
+}
+// The renderer may read any /api/v1/ page, and may only create requests and issues.
+const SEERR_POSTS = new Set(['/api/v1/request', '/api/v1/issue']);
+async function seerrCall(base, apiPath, method = 'GET', body) {
+  const u = new URL(base);
+  if (u.protocol !== 'https:' || u.username || u.password) throw new Error('The Seerr address must start with https://.');
+  if (!/^\/api\/v1\/[\w/?=&.-]+$/.test(apiPath)) throw new Error('Not a Seerr API path.');
+  if (method !== 'GET' && !(method === 'POST' && SEERR_POSTS.has(apiPath))) throw new Error('Marquee can only read Seerr, request, and report issues.');
+  const c = readCredentialsCached();
+  if (!c?.userToken) return { status: 401, text: '' };
+  const origin = u.origin + u.pathname.replace(/\/+$/, '');
+  const key = `${origin}|${c.userToken}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!seerrCookies.has(key)) {
+      const login = await seerrLogin(origin, c.userToken);
+      if (login.error) return { status: 401, signin: true, error: login.error, text: '' };
+      seerrCookies.set(key, login.cookie);
+    }
+    const headers = { Accept: 'application/json', Cookie: seerrCookies.get(key) };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const r = await fetch(origin + apiPath, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+    if ((r.status === 401 || r.status === 403) && attempt === 0) {
+      // Most likely an expired session: sign in again once. A second 403 is a permission answer.
+      seerrCookies.delete(key);
+      continue;
+    }
+    return { status: r.status, text: await r.text() };
+  }
+}
+
 async function homeUsers() {
   const c = readCredentialsCached();
   if (!c?.userToken) return { users: [], current: null };
@@ -443,6 +496,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('auth:cancel', () => clearInterval(pinPoll));
   ipcMain.handle('plextv:request', (_e, { url, method }) => plexTv(url, method));
+  ipcMain.handle('seerr:call', (_e, { base, path: apiPath, method, body }) => seerrCall(base, apiPath, method, body));
   ipcMain.handle('home:users', () => homeUsers());
   ipcMain.handle('home:switch', (_e, { uuid, pin }) => switchHomeUser(uuid, pin));
   ipcMain.handle('auth:signOut', () => {

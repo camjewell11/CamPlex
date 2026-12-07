@@ -216,8 +216,14 @@ function buildNav() {
   const links = [...state.sections, ...state.audioSections].map((s) => h('a', { href: `#/library/${s.key}`, 'data-route': `#/library/${s.key}` }, s.title));
   const input = h('input', { type: 'search', placeholder: 'Search movies and shows', 'aria-label': 'Search' });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && input.value.trim()) location.hash = `#/search?q=${encodeURIComponent(input.value.trim())}`;
+    if (e.key === 'Enter' && input.value.trim()) {
+      location.hash = `#/search?q=${encodeURIComponent(input.value.trim())}`;
+      input.blur();
+      setNavOpen(false);
+    }
   });
+  // On a phone, the links and search fold into a menu (see .navmenu in styles.css).
+  const menuBtn = h('button', { class: 'iconlink navmenu', type: 'button', 'aria-label': 'Menu', 'aria-expanded': 'false', onClick: () => setNavOpen(!document.body.classList.contains('nav-open')) }, svg('menu', 20));
   navEl = h(
     'nav',
     { class: 'topnav' },
@@ -233,9 +239,17 @@ function buildNav() {
       h('label', { class: 'search' }, svg('search', 16), input),
       fullBtn,
       h('a', { class: 'iconlink', href: '#/settings', 'data-route': '#/settings', 'aria-label': 'Settings', title: 'Settings' }, svg('settings', 18)),
+      menuBtn,
     ),
   );
+  document.addEventListener('click', (e) => {
+    if (document.body.classList.contains('nav-open') && !navEl.contains(e.target)) setNavOpen(false);
+  });
   return navEl;
+}
+function setNavOpen(open) {
+  document.body.classList.toggle('nav-open', open);
+  navEl?.querySelector('.navmenu')?.setAttribute('aria-expanded', String(open));
 }
 
 // Full screen for the whole app, like macOS: the window buttons and the navigation bar hide, and the
@@ -289,6 +303,7 @@ function setupFullscreen() {
   navEl.addEventListener('focusout', hideSoon);
 }
 function updateNav(hashPath) {
+  setNavOpen(false);
   navEl?.querySelectorAll('[data-route]').forEach((a) => a.classList.toggle('active', a.dataset.route === hashPath));
 }
 
@@ -297,7 +312,7 @@ async function boot() {
   const app = document.getElementById('app');
   const status = await window.marquee.auth.status();
   if (!status.signedIn) {
-    renderSignIn(app, () => location.reload());
+    renderSignIn(app, () => location.reload(), status.error);
     return;
   }
   state.server = status.server;

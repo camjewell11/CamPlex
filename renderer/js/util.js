@@ -62,6 +62,8 @@ const ICONS = {
   bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z" fill="currentColor"/>',
   trash: '<path d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 12H7z" fill="currentColor"/>',
   download: '<path d="M11 4h2v8.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4 3.3 3.3zM5 18h14v2H5z" fill="currentColor"/>',
+  menu: '<path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" fill="currentColor"/>',
+  flag: '<path d="M5 3h2v18H5zm3 1h11l-2.5 4.5L19 13H8z" fill="currentColor"/>',
   folder: '<path d="M3 5h7l2 2h9v12H3zm2 4v8h14V9z" fill="currentColor"/>',
 };
 

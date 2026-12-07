@@ -8,6 +8,7 @@ import { SUB_SIZES, SUB_COLORS, SUB_BACKS, DEFAULT_SUB_STYLE, applySubtitleStyle
 import { SORTS } from './library.js';
 import { WATCHING_DAYS, featuredCandidates } from './home.js';
 import { updatesPanel } from '../updates.js';
+import { seerrBase } from '../seerr.js';
 
 export async function renderSettings(main) {
   const { prefs, server, sections, plex } = state;
@@ -99,6 +100,7 @@ export async function renderSettings(main) {
           { class: 'panel glass' },
           h('h2', {}, 'Server'),
           h('dl', { class: 'specs' }, h('dt', {}, 'Name'), h('dd', {}, server.name), h('dt', {}, 'Address'), h('dd', {}, server.uri)),
+          seerrSetting(),
           h('div', { class: 'actions' }, signOut),
         ),
         homePanel(),
@@ -121,7 +123,7 @@ export async function renderSettings(main) {
           ),
           toggle('fullscreenPlayer', 'Play in full screen', 'The player opens in full screen and leaves it when you stop or go back. Esc or F leaves it at any time.'),
           toggle('themeMusic', 'Theme music', 'Plays a show or movie theme quietly on its page.'),
-          castToggle(),
+          window.marquee.web ? null : castToggle(),
         ),
         subtitlePanel(),
         h(
@@ -149,6 +151,27 @@ export async function renderSettings(main) {
 
 // Plex Companion: other Plex apps on this network can find this player and control it. Windows
 // might ask whether Marquee can use the network the first time this turns on.
+// Seerr (requests and issues). An empty address hides Request more episodes and Report an issue.
+function seerrSetting() {
+  const input = h('input', { type: 'url', class: 'text-input', value: seerrBase() ?? '', placeholder: 'https://requests.example.com', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Seerr address' });
+  input.addEventListener('change', () => {
+    const v = input.value.trim().replace(/\/+$/, '');
+    if (v && !/^https:\/\/[^\s/]+/.test(v)) {
+      toast('The Seerr address must start with https://.', { error: true });
+      return;
+    }
+    state.prefs.seerrUrl = v;
+    savePrefs();
+    toast(v ? 'Seerr address saved.' : 'Seerr links turned off.');
+  });
+  return h(
+    'label',
+    { class: 'setting select' },
+    h('span', {}, h('strong', {}, 'Seerr address'), h('small', {}, 'Used for Request more episodes and Report an issue. Leave it empty to hide them.')),
+    input,
+  );
+}
+
 function castToggle() {
   const { prefs } = state;
   const input = h('input', { type: 'checkbox', checked: !!prefs.companion });

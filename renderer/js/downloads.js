@@ -55,6 +55,7 @@ function mediaOf(item) {
 
 // The menu items for a movie or an episode: the original file and two MP4 sizes.
 export function downloadItems(item) {
+  if (window.marquee.web) return [];
   if (!['movie', 'episode'].includes(item.type)) return [];
   const media = mediaOf(item);
   const part = media?.Part?.[0];
