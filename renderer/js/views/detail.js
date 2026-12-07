@@ -1,5 +1,5 @@
 // Title page: backdrop, title plate, file details, seasons, cast, extras, and related titles.
-import { h, svg, duration, bytes, dateText, relativeDate, episodeCode, uuid, libraryName } from '../util.js';
+import { h, svg, duration, bytes, dateText, relativeDate, episodeCode, uuid, libraryName, airDateText, isPlaceholderTitle } from '../util.js';
 import { state } from '../app.js';
 import { posterCard, landscapeCard, row, ratingsList } from '../components.js';
 import { setAmbient, ambientOf } from '../ambient.js';
@@ -94,6 +94,7 @@ function plate(item, show, audio) {
     item.type !== 'episode' && logo ? h('img', { class: 'logo', src: plex.img(logo, 900, 360, { format: 'png' }), alt: item.title }) : h('h1', { class: 'title' }, item.title),
     item.tagline ? h('p', { class: 'tagline' }, item.tagline) : null,
     h('div', { class: 'facts' }, facts.filter(Boolean).map((f) => h('span', {}, String(f))), genres ? h('span', {}, genres) : null),
+    item.type === 'show' ? nextAiringLine(item) : null,
     h('div', { class: 'ratings large' }, ratingsList(look).map(([k, v, kind]) => h('span', { class: `rating ${kind || ''}` }, h('b', {}, v), ` ${k}`))),
     item.summary ? h('p', { class: 'summary full' }, item.summary) : null,
     h(
@@ -111,6 +112,22 @@ function plate(item, show, audio) {
     item.type === 'movie' || item.type === 'show' || item.type === 'episode' ? h('div', { class: 'your-rating' }, h('span', { class: 'muted' }, 'Your rating'), starRating(item)) : null,
     people.length ? h('div', { class: 'people' }, people) : null,
   );
+}
+
+// "Next episode S03E01, Thursday": filled in when the Plex catalog lists a future air date.
+function nextAiringLine(show) {
+  const el = h('p', { class: 'next-airing' });
+  state.plex
+    .nextAiring(show)
+    .then((n) => {
+      if (!n) return;
+      const code = n.episode == null ? '' : episodeCode({ parentIndex: n.season, index: n.episode });
+      const name = isPlaceholderTitle(n.title) ? '' : ` “${n.title}”`;
+      const what = code ? `${code}${name}, ` : '';
+      el.append(svg('calendar', 16), h('span', {}, h('span', { class: 'muted' }, 'Next episode '), `${what}${airDateText(n.date)}`));
+    })
+    .catch((e) => console.warn('next airing', e));
+  return el;
 }
 
 // The More menu: shuffle, playlists, Continue watching, and the server tools.

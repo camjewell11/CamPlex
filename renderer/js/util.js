@@ -45,6 +45,7 @@ const ICONS = {
   arrowRight: '<path d="m8.6 5.4 1.4-1.4 8 8-8 8-1.4-1.4 6.6-6.6z" fill="currentColor"/>',
   search: '<path d="M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z" fill="currentColor"/>',
   settings: '<path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" fill="currentColor" transform="translate(-1 0)"/>',
+  calendar: '<path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2zM5 9v10h14V9zm2 2h4v4H7z" fill="currentColor"/>',
   check: '<path d="m9.5 16.2-4.2-4.2-1.4 1.4 5.6 5.6 11-11-1.4-1.4z" fill="currentColor"/>',
   music: '<path d="M9 18a3 3 0 1 1-2-2.8V5l12-2v12a3 3 0 1 1-2-2.8V7.4L9 8.8z" fill="currentColor"/>',
   close: '<path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z" fill="currentColor"/>',
@@ -92,6 +93,22 @@ export function relativeDate(sec) {
   if (days < 2) return 'Yesterday';
   if (days < 30) return `${days} days ago`;
   return dateText(sec);
+}
+// An air date from the Plex catalog (YYYY-MM-DD): Today, Tomorrow, a weekday within the week, or
+// a date (with the year when it isn't this year).
+export function airDateText(ymd) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const day = new Date(y, m - 1, d);
+  const now = new Date();
+  const days = Math.round((day - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  if (days < 7) return day.toLocaleDateString(undefined, { weekday: 'long' });
+  return day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(y === now.getFullYear() ? {} : { year: 'numeric' }) });
+}
+// Placeholder names the catalog gives episodes before their real titles are known.
+export function isPlaceholderTitle(t) {
+  return !t || /^(TBA|TBD|Episode\s*#?[\d.]+)$/i.test(t.trim());
 }
 export function episodeCode(item) {
   if (item.parentIndex === undefined || item.index === undefined) return '';

@@ -1,5 +1,5 @@
 // Home: a rotating hero of unwatched movies and shows in progress, filtered by genre, then the rows configured in Settings.
-import { h, svg, duration } from '../util.js';
+import { h, svg, duration, episodeCode, airDateText } from '../util.js';
 import { state, errorPanel } from '../app.js';
 import { posterCard, landscapeCard, row, rowSkeleton, ratingsList } from '../components.js';
 import { setAmbient, ambientOf } from '../ambient.js';
@@ -30,7 +30,8 @@ export async function renderHome(main) {
     try {
       const items = await resolveRow(r);
       if (!items.length) return slots[i].remove();
-      const cards = r.type === 'continue' ? items.map((it) => landscapeCard(it, { inContinue: true })) : items.map(posterCard);
+      const cards =
+        r.type === 'continue' ? items.map((it) => landscapeCard(it, { inContinue: true })) : r.type === 'upcoming' ? items.map(upcomingCard) : items.map(posterCard);
       slots[i].replaceWith(row(r.title, cards));
     } catch (e) {
       console.error(e);
@@ -46,6 +47,7 @@ export async function resolveRow(r) {
   const { plex, sections } = state;
   if (r.type === 'continue') return plex.continueWatching();
   if (r.type === 'hub') return plex.hubItems(r.key, 30);
+  if (r.type === 'upcoming') return upcomingShows();
   if (r.type === 'filter') {
     const sec = sections.find((s) => s.key === String(r.section));
     if (!sec) throw new Error('Its library no longer exists.');
@@ -57,6 +59,41 @@ export async function resolveRow(r) {
     return items;
   }
   return [];
+}
+
+// Shows watched within UPCOMING_DAYS whose next episode the Plex catalog lists, soonest first. The
+// long window keeps shows that are between seasons.
+const UPCOMING_DAYS = 365;
+async function upcomingShows() {
+  const { plex, sections } = state;
+  const lists = await Promise.all(
+    sections
+      .filter((s) => s.type === 'show')
+      .map((s) => plex.list(s.key, { type: 2, 'lastViewedAt>>': `-${UPCOMING_DAYS}d`, sort: 'lastViewedAt:desc' }, 0, 80).then((r) => r.items).catch(() => [])),
+  );
+  const shows = lists.flat();
+  const found = [];
+  let next = 0;
+  // Six lookups at a time; each takes two or three catalog requests unless cached.
+  await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      while (next < shows.length) {
+        const show = shows[next++];
+        const n = await plex.nextAiring(show).catch(() => null);
+        if (n) found.push({ ...show, nextAiring: n });
+      }
+    }),
+  );
+  return found.sort((a, b) => a.nextAiring.date.localeCompare(b.nextAiring.date) || a.title.localeCompare(b.title)).slice(0, 30);
+}
+
+// A poster whose caption gives the next episode and its air date.
+function upcomingCard(show) {
+  const card = posterCard(show);
+  const n = show.nextAiring;
+  const sub = card.querySelector('.caption .sub');
+  if (sub) sub.textContent = n.episode == null ? airDateText(n.date) : `${episodeCode({ parentIndex: n.season, index: n.episode })}, ${airDateText(n.date)}`;
+  return card;
 }
 
 // A show counts as "currently watching" when it has unwatched episodes and the user watched one of

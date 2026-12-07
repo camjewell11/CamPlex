@@ -147,6 +147,48 @@ export class Plex {
     const c = await this.tv(`/library/metadata/${key}`);
     return c.Metadata?.[0] ? fromDiscover(c.Metadata[0]) : null;
   }
+  // The next episode of a library show that the Plex catalog lists with an air date of today or
+  // later, or null. The catalog has dates only, not times. A continuing show is checked at most once
+  // a day (sooner only after its listed date passes); a finished show, once a month.
+  async nextAiring(show) {
+    const key = discoverKey(show);
+    if (!key) return null;
+    const cache = airingCache();
+    const hit = cache[key];
+    const aired = hit?.value && hit.value.date < localDay();
+    if (hit && Date.now() - hit.at < (hit.finished ? AIRING_FINISHED_TTL : AIRING_TTL) && !aired) return hit.value;
+    const { value, finished } = await this.findNextAiring(key);
+    cache[key] = { at: Date.now(), value, finished };
+    saveAiringCache();
+    return value;
+  }
+  async findNextAiring(key) {
+    // The show's own catalog entry says whether it continues and when its next episode airs, so a
+    // finished show, or one without an announced date, costs one request.
+    const show = (await this.tv(`/library/metadata/${key}`)).Metadata?.[0];
+    if (!show?.isContinuingSeries) return { value: null, finished: true };
+    const today = localDay();
+    const date = show.nextEpisodeOriginallyAvailableAt;
+    if (!date || date < today) return { value: null, finished: false };
+    // Find which episode that is: the newest seasons hold it.
+    const seasons = (await this.tvTail(`/library/metadata/${key}/children`))
+      .filter((s) => s.type === 'season' && s.index > 0)
+      .sort((a, b) => b.index - a.index);
+    for (const season of seasons.slice(0, 2)) {
+      const eps = (await this.tvTail(`/library/metadata/${season.ratingKey}/children`)).filter((e) => e.originallyAvailableAt >= today);
+      const next = eps.sort((a, b) => a.originallyAvailableAt.localeCompare(b.originallyAvailableAt) || a.index - b.index)[0];
+      if (next) return { value: { season: next.parentIndex ?? season.index, episode: next.index, title: next.title || '', date: next.originallyAvailableAt }, finished: false };
+    }
+    // The date is listed but its episode isn't yet.
+    return { value: { season: null, episode: null, title: '', date }, finished: false };
+  }
+  // The last 200 items of a catalog list (it refuses pages much larger), where future episodes are.
+  async tvTail(path) {
+    const size = 200;
+    let c = await this.tv(path, { 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': size });
+    if ((c.totalSize || 0) > size) c = await this.tv(path, { 'X-Plex-Container-Start': c.totalSize - size, 'X-Plex-Container-Size': size });
+    return c.Metadata || [];
+  }
   async discoverSearch(query, limit = 20) {
     const c = await this.tv('/library/search', { query, limit, searchTypes: 'movies,tv', searchProviders: 'discover', includeMetadata: 1 });
     const seen = new Set();
@@ -387,6 +429,29 @@ const DISCOVER = 'https://discover.provider.plex.tv';
 // The catalog ratingKey of a library title: the last part of its plex:// guid.
 export function discoverKey(item) {
   return /^plex:\/\/(?:movie|show)\/([0-9a-f]+)$/.exec(item?.guid || '')?.[1] || null;
+}
+// Next-airing lookups, kept in localStorage so Home doesn't ask the catalog again on every start.
+const AIRING_TTL = 24 * 3600 * 1000;
+const AIRING_FINISHED_TTL = 30 * 24 * 3600 * 1000;
+let airing = null;
+function airingCache() {
+  if (!airing) {
+    try {
+      airing = JSON.parse(localStorage.getItem('nextAiring') || '{}');
+    } catch {
+      airing = {};
+    }
+  }
+  return airing;
+}
+function saveAiringCache() {
+  const now = Date.now();
+  for (const [k, v] of Object.entries(airing)) if (now - v.at > AIRING_FINISHED_TTL) delete airing[k];
+  localStorage.setItem('nextAiring', JSON.stringify(airing));
+}
+// Today's date on this computer as YYYY-MM-DD, the catalog's date format.
+export function localDay(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 // Catalog items look like library items, but their keys belong to plex.tv. `discover` marks them so
 // cards link to the catalog page instead of the library.

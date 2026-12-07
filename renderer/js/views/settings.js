@@ -354,6 +354,7 @@ function describeRow(r) {
   const { sections } = state;
   if (r.type === 'continue') return 'Titles you started';
   if (r.type === 'hub') return 'Collection from Plex';
+  if (r.type === 'upcoming') return 'Next air dates of shows you watched this year';
   const sec = sections.find((s) => s.key === String(r.section));
   const sort = SORTS[sec?.type || 'movie'].find(([v]) => v === r.sort)?.[1] || r.sort;
   return [sec?.title, sort, r.unwatched ? 'unwatched only' : null, r.genreTitle, r.decade ? `${r.decade}s` : null].filter(Boolean).join(', ');

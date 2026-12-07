@@ -457,6 +457,9 @@ html.mac body.fullscreen .topnav { padding-left: var(--gutter); }
 .plate .title { font-size: clamp(36px, 4vw, 60px); }
 .kicker { color: var(--accent); font-weight: 600; font-size: 15px; }
 .kicker:hover { text-decoration: underline; }
+.next-airing { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--ink); }
+.next-airing:empty { display: none; }
+.next-airing svg { flex: none; opacity: 0.8; }
 .tagline { font-size: 18px; font-style: italic; color: var(--ink-2); }
 .summary.full { font-size: 16px; line-height: 1.6; max-width: 72ch; }
 .people { display: grid; gap: 4px; padding-top: 6px; border-top: 1px solid var(--edge); font-size: 14px; }

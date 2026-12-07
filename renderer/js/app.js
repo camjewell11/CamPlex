@@ -55,8 +55,10 @@ function upgradeFeatured(f) {
   return changed;
 }
 
+const UPCOMING_ROW = () => ({ id: 'upcoming', type: 'upcoming', title: 'Coming up', visible: true });
+
 export function defaultPrefs(sections, hubs) {
-  const rows = [{ id: 'continue', type: 'continue', title: 'Continue watching', visible: true }];
+  const rows = [{ id: 'continue', type: 'continue', title: 'Continue watching', visible: true }, UPCOMING_ROW()];
   for (const s of sections) {
     rows.push({
       id: `recent-${s.key}`,
@@ -77,7 +79,7 @@ export function defaultPrefs(sections, hubs) {
     rows.push({ id: 'custom-toprated', type: 'filter', title: 'Highly rated, not yet watched', section: movies.key, sort: 'audienceRating:desc', unwatched: true, visible: true });
     rows.push({ id: 'custom-random', type: 'filter', title: 'Something different tonight', section: movies.key, sort: 'random', unwatched: true, visible: true });
   }
-  return { themeMusic: true, autoplayNext: true, fullscreenPlayer: false, stillWatching: 3, ambientOnHover: true, quality: 'original', featured: structuredClone(DEFAULT_FEATURED), rows };
+  return { upcomingRow: true, themeMusic: true, autoplayNext: true, fullscreenPlayer: false, stillWatching: 3, ambientOnHover: true, quality: 'original', featured: structuredClone(DEFAULT_FEATURED), rows };
 }
 
 const ROUTES = [
@@ -324,6 +326,13 @@ async function boot() {
       state.prefs.featured = structuredClone(DEFAULT_FEATURED);
       await savePrefs();
     } else if (upgradeFeatured(state.prefs.featured)) {
+      await savePrefs();
+    }
+    // Settings saved before the Coming up row existed get it once, after Continue watching.
+    if (!state.prefs.upcomingRow) {
+      const rows = (state.prefs.rows ||= []);
+      if (!rows.some((r) => r.type === 'upcoming')) rows.splice(rows.findIndex((r) => r.type === 'continue') + 1, 0, UPCOMING_ROW());
+      state.prefs.upcomingRow = true;
       await savePrefs();
     }
   }
