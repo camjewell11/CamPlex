@@ -162,6 +162,11 @@ export async function renderPlayer(main, { id, params }) {
   let pausedAt = 0;
   let suspended = null;
   let burn = false;
+  // streamBurn: whether the stream now playing was started with a burned-in subtitle.
+  // subLoad: counts subtitle changes, so a slow subtitle download that a newer choice replaced is
+  // dropped instead of shown next to the newer one.
+  let streamBurn = false;
+  let subLoad = 0;
   let dash = null;
   let decisionText = '';
   let subTrackEl = null;
@@ -204,6 +209,7 @@ export async function renderPlayer(main, { id, params }) {
     }
     loading.hidden = false;
     message.hidden = true;
+    streamBurn = burn;
     const opts = { burn, quality: convertFallback && prefs.quality === 'original' ? '1080' : prefs.quality, mediaIndex };
     videoCopied = false;
     const url = plex.manifestUrl(item.ratingKey, session, opts);
@@ -300,7 +306,10 @@ export async function renderPlayer(main, { id, params }) {
   const initialSub = streams.find((s) => s.streamType === 3 && s.selected);
   if (initialSub && !shownByApp(initialSub)) burn = true;
   start(resumeAt);
-  if (shownByApp(initialSub)) loadTextSubtitle(initialSub).then((v) => (v ? addTextTrack(v, initialSub) : null));
+  if (shownByApp(initialSub)) {
+    const load = ++subLoad;
+    loadTextSubtitle(initialSub).then((v) => (v && load === subLoad ? addTextTrack(v, initialSub) : null));
+  }
   video.volume = Number(vol.value);
   video.muted = localStorage.getItem('muted') === '1';
 
@@ -833,21 +842,24 @@ export async function renderPlayer(main, { id, params }) {
     start(video.currentTime);
   }
   async function chooseSub(s) {
+    const load = ++subLoad;
     streams.filter((x) => x.streamType === 3).forEach((x) => (x.selected = x === s));
     await plex.selectStreams(part.id, { subtitleStreamID: s ? s.id : 0 });
+    if (load !== subLoad) return;
     // A new language here becomes the show's choice, so the next episodes follow it.
     const pref = isEpisode ? showSubPref(item.grandparentRatingKey) : null;
     const lang = s ? s.languageCode || 'und' : 'off';
     if (pref && !s?.forced && lang !== 'und' && lang !== pref.lang) setShowSubPref(item.grandparentRatingKey, { ...pref, lang }).catch(() => {});
     removeTextTrack();
-    const wasBurn = burn;
     burn = false;
     if (shownByApp(s)) {
       const vtt = await loadTextSubtitle(s);
+      if (load !== subLoad) return;
       if (vtt) addTextTrack(vtt, s);
       else burn = true;
     } else if (s) burn = true;
-    if (burn || wasBurn) start(video.currentTime);
+    // Restart when the new subtitle is burned in, or when the playing stream still has the old one.
+    if (burn || streamBurn) start(video.currentTime);
     if (!panel.hidden) buildPanel();
   }
   async function loadTextSubtitle(s) {
@@ -860,6 +872,7 @@ export async function renderPlayer(main, { id, params }) {
     return null;
   }
   function addTextTrack(vtt, s) {
+    removeTextTrack();
     const url = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
     subTrackEl = h('track', { kind: 'subtitles', src: url, srclang: s.languageCode || 'und', label: s.displayTitle, default: true });
     subTrackEl.addEventListener('load', applySubOffset);
@@ -1205,6 +1218,7 @@ export async function renderPlayer(main, { id, params }) {
     plex.stopTranscode(session);
     dash?.reset();
     dash = null;
+    subLoad++;
     removeTextTrack();
     bif?.dispose();
     // A parked player (mini or picture-in-picture) no longer owns the window's full screen.
