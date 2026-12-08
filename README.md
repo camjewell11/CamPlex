@@ -7,8 +7,8 @@ it supports picture-in-picture, downloads, casting from other Plex apps, and aut
 
 | Platform | Installer |
 |---|---|
-| Windows 10 and 11 | [Marquee.Setup.0.3.4.exe](https://github.com/camjewell11/CamPlex/releases/download/v0.3.4/Marquee.Setup.0.3.4.exe) |
-| macOS (Apple silicon and Intel) | [Marquee-0.3.4-universal.dmg](https://github.com/camjewell11/CamPlex/releases/download/v0.3.4/Marquee-0.3.4-universal.dmg) |
+| Windows 10 and 11 | [Marquee.Setup.0.3.5.exe](https://github.com/camjewell11/CamPlex/releases/download/v0.3.5/Marquee.Setup.0.3.5.exe) |
+| macOS (Apple silicon and Intel) | [Marquee-0.3.5-universal.dmg](https://github.com/camjewell11/CamPlex/releases/download/v0.3.5/Marquee-0.3.5-universal.dmg) |
 
 For every version, see [Releases](https://github.com/camjewell11/CamPlex/releases).
 
