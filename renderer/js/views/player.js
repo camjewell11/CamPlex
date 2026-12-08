@@ -9,6 +9,7 @@ import { loadBif } from '../bif.js';
 import * as pip from '../pip.js';
 import { setRemote, clearRemote } from '../remote.js';
 import { toast } from '../menu.js';
+import { showSubPref, setShowSubPref, wantedStream } from '../showsubs.js';
 
 const TEXT_SUBS = new Set(['srt', 'subrip', 'ass', 'ssa', 'webvtt', 'vtt', 'text']);
 // The app shows a subtitle itself only when it's a separate text file that Plex can send whole.
@@ -295,6 +296,7 @@ export async function renderPlayer(main, { id, params }) {
   // Restore the subtitle that Plex has selected for this file. After a version switch, the route
   // carries the previous version's subtitle and audio languages, because Plex keeps choices per file.
   if (params.has('sub') || params.has('aud')) carryChoices(params.get('sub'), params.get('aud'));
+  else applyShowSubtitles();
   const initialSub = streams.find((s) => s.streamType === 3 && s.selected);
   if (initialSub && !shownByApp(initialSub)) burn = true;
   start(resumeAt);
@@ -740,6 +742,18 @@ export async function renderPlayer(main, { id, params }) {
     if (Object.keys(pick).length) plex.selectStreams(part.id, pick).catch(() => {});
   }
 
+  // The subtitle language chosen for the whole show (Subtitles for this show), for episodes added
+  // after the choice or changed elsewhere.
+  function applyShowSubtitles() {
+    const pref = isEpisode ? showSubPref(item.grandparentRatingKey) : null;
+    if (!pref) return;
+    const subs = streams.filter((s) => s.streamType === 3);
+    const want = wantedStream(subs, pref);
+    if (want === undefined) return;
+    subs.forEach((s) => (s.selected = s === want));
+    plex.selectStreams(part.id, { subtitleStreamID: want === 0 ? 0 : want.id }).catch(() => {});
+  }
+
   // ---------- subtitle search ----------
   // Plex searches its subtitle agents (OpenSubtitles) for this title. Choosing a result makes Plex
   // download it as a new subtitle track, which this app then shows.
@@ -821,6 +835,10 @@ export async function renderPlayer(main, { id, params }) {
   async function chooseSub(s) {
     streams.filter((x) => x.streamType === 3).forEach((x) => (x.selected = x === s));
     await plex.selectStreams(part.id, { subtitleStreamID: s ? s.id : 0 });
+    // A new language here becomes the show's choice, so the next episodes follow it.
+    const pref = isEpisode ? showSubPref(item.grandparentRatingKey) : null;
+    const lang = s ? s.languageCode || 'und' : 'off';
+    if (pref && !s?.forced && lang !== 'und' && lang !== pref.lang) setShowSubPref(item.grandparentRatingKey, { ...pref, lang }).catch(() => {});
     removeTextTrack();
     const wasBurn = burn;
     burn = false;

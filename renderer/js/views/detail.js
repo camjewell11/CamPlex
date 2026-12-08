@@ -10,6 +10,7 @@ import { playOnButton } from '../remote.js';
 import { showMenu, watchedItem, continueItem, playlistItem, serverItems, starRating } from '../menu.js';
 import { downloadItems } from '../downloads.js';
 import { seerrPage, requestState, requestMore, reportIssue } from '../seerr.js';
+import { showSubtitles } from '../showsubs.js';
 
 // Draws the page again after a change (the scroll position stays).
 function redraw(delay = 0) {
@@ -167,6 +168,7 @@ function moreButton(item, show) {
       btn,
       [
         item.type === 'show' ? { label: 'Shuffle', icon: 'shuffle', run: () => (location.hash = `#/play/${item.ratingKey}?shuffle=1`) } : null,
+        item.type === 'show' || item.type === 'episode' ? { label: 'Subtitles for this show', icon: 'tracks', run: () => showSubtitles(show || item) } : null,
         playlistItem(item),
         item.viewOffset ? continueItem(item, () => redraw()) : null,
         '-',
