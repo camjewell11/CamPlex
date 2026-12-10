@@ -4,7 +4,7 @@ import { state, savePrefs, defaultPrefs, DEFAULT_FEATURED } from '../app.js';
 import { QUALITY } from '../plex.js';
 import { setAmbient } from '../ambient.js';
 import { dialog, toast } from '../menu.js';
-import { SUB_SIZES, SUB_COLORS, SUB_BACKS, DEFAULT_SUB_STYLE, applySubtitleStyle } from '../substyle.js';
+import { SUB_SIZES, SUB_COLORS, SUB_BACKS, SUB_POSITIONS, SUB_WIDTHS, DEFAULT_SUB_STYLE, applySubtitleStyle } from '../substyle.js';
 import { SORTS } from './library.js';
 import { WATCHING_DAYS, featuredCandidates } from './home.js';
 import { updatesPanel } from '../updates.js';
@@ -114,7 +114,7 @@ export async function renderSettings(main) {
             h('span', {}, h('strong', {}, 'Default quality'), h('small', {}, 'Original copies the video when this computer can decode it. Lower settings make Plex convert the video.')),
             quality,
           ),
-          toggle('autoplayNext', 'Play the next episode', 'Counts down at the credits, then starts the next episode.'),
+          toggle('autoplayNext', 'Play the next episode', 'When an episode ends, the next one starts. The credits play unless you skip them.'),
           h(
             'label',
             { class: 'setting select' },
@@ -263,8 +263,10 @@ function subtitlePanel() {
     pick('size', 'Size', SUB_SIZES),
     pick('color', 'Color', SUB_COLORS),
     pick('background', 'Background', SUB_BACKS),
+    pick('position', 'Position', SUB_POSITIONS),
+    pick('width', 'Width', SUB_WIDTHS),
     h('div', { class: 'sub-preview' }, sample),
-    h('p', { class: 'muted' }, 'Applies to text subtitles that Marquee shows. Plex draws image subtitles into the video in its own style.'),
+    h('p', { class: 'muted' }, 'Wide joins the short lines in a subtitle file into one line, which wraps only when it does not fit across the video. These settings apply to text subtitles that Marquee shows, and you can also change size, position, and width in the player. Plex draws other subtitles into the video in its own style.'),
   );
 }
 

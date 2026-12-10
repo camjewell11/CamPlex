@@ -10,6 +10,7 @@ import * as pip from '../pip.js';
 import { setRemote, clearRemote } from '../remote.js';
 import { toast } from '../menu.js';
 import { showSubPref, setShowSubPref, wantedStream } from '../showsubs.js';
+import { layoutCue, applySubtitleStyle, DEFAULT_SUB_STYLE, SUB_SIZES, SUB_POSITIONS, SUB_WIDTHS } from '../substyle.js';
 
 const TEXT_SUBS = new Set(['srt', 'subrip', 'ass', 'ssa', 'webvtt', 'vtt', 'text']);
 // The app shows a subtitle itself only when it's a separate text file that Plex can send whole.
@@ -465,7 +466,11 @@ export async function renderPlayer(main, { id, params }) {
   }
   let upNextDismissed = false;
   let countdown = null;
-  const credits = markers.find((m) => m.type === 'credits' && m.final) || markers.filter((m) => m.type === 'credits').pop();
+  // The credits play unless the user selects Skip credits. The Up next card appears only in the
+  // last UP_NEXT_LEAD seconds, and its count is the time left in the file, so the next episode
+  // starts when this one ends (onEnded), never earlier on its own.
+  const UP_NEXT_LEAD = 15;
+  let upNextCounter = null;
 
   function tick() {
     const t = suspended ? suspended.at : video.currentTime;
@@ -483,8 +488,15 @@ export async function renderPlayer(main, { id, params }) {
       skipBtn.hidden = false;
     } else skipBtn.hidden = true;
 
-    const creditsStart = credits ? credits.startTimeOffset / 1000 : total - 30;
-    if (next && prefs.autoplayNext && !upNextDismissed && t >= creditsStart && upNext.hidden) showUpNext();
+    const left = Math.max(0, Math.ceil(total - t));
+    if (upNextCounter && !upNext.hidden) {
+      // A seek back out of the last seconds puts the card away again.
+      if (left > UP_NEXT_LEAD) {
+        upNext.hidden = true;
+        upNextCounter = null;
+      } else upNextCounter.textContent = `Plays in ${left} second${left === 1 ? '' : 's'}`;
+    }
+    if (next && prefs.autoplayNext && !upNextDismissed && total && left <= UP_NEXT_LEAD && upNext.hidden) showUpNext();
     if (stats.hidden === false) renderStats();
     if (mediaOwner === root && ms?.setPositionState && total && Math.abs(t - lastPos) >= 1) {
       lastPos = t;
@@ -497,8 +509,9 @@ export async function renderPlayer(main, { id, params }) {
   function showUpNext() {
     if (askStillWatching()) return showStillWatching();
     upNext.classList.remove('still');
-    let left = 15;
-    const counter = h('span', { class: 'count' }, `Plays in ${left} seconds`);
+    const left = Math.max(0, Math.ceil(total - (suspended ? suspended.at : video.currentTime)));
+    const counter = h('span', { class: 'count' }, `Plays in ${left} second${left === 1 ? '' : 's'}`);
+    upNextCounter = counter;
     upNext.replaceChildren(
       h('div', { class: 'un-thumb' }, next.thumb ? h('img', { src: plex.img(next.thumb, 400, 225), alt: '' }) : null),
       h(
@@ -516,29 +529,24 @@ export async function renderPlayer(main, { id, params }) {
             {
               class: 'button glass',
               onclick: () => {
+                // Cancel: no autoplay at the end of this episode.
                 upNextDismissed = true;
                 upNext.hidden = true;
-                clearInterval(countdown);
+                upNextCounter = null;
               },
             },
-            'Keep watching',
+            'Cancel',
           ),
         ),
       ),
     );
     upNext.hidden = false;
-    clearInterval(countdown);
-    countdown = setInterval(() => {
-      if (video.paused) return;
-      left -= 1;
-      counter.textContent = `Plays in ${left} second${left === 1 ? '' : 's'}`;
-      if (left <= 0) goNext(true);
-    }, 1000);
   }
   // "Are you still watching?": after the set number of episodes in a row start on their own with no
   // key, click, or scroll in between, the player asks before it starts the next one.
   function showStillWatching() {
     clearInterval(countdown);
+    upNextCounter = null;
     upNext.classList.add('still');
     upNext.replaceChildren(
       h('div', { class: 'un-thumb' }, next?.thumb ? h('img', { src: plex.img(next.thumb, 400, 225), alt: '' }) : null),
@@ -588,7 +596,7 @@ export async function renderPlayer(main, { id, params }) {
   }
   async function onEnded() {
     report('stopped');
-    if ((isEpisode || pq) && prefs.autoplayNext) {
+    if ((isEpisode || pq) && prefs.autoplayNext && !upNextDismissed) {
       if (!next) next = await findNext().catch(() => null);
       if (next && askStillWatching()) {
         // Ask on the full player. A parked player comes back to its page first.
@@ -659,9 +667,30 @@ export async function renderPlayer(main, { id, params }) {
           h('span', { class: 'tune-label' }, 'Speed', h('small', {}, 'Shift+. faster, Shift+, slower')),
           h('div', { class: 'tune-ctl speeds' }, SPEEDS.map((v) => h('button', { class: 'button chip small', 'aria-pressed': String(v === speed), onclick: () => setSpeed(v) }, `${v}×`))),
         ),
+        subTrackEl ? subLook('size', 'Subtitle size', SUB_SIZES) : null,
+        subTrackEl ? subLook('position', 'Subtitle position', SUB_POSITIONS) : null,
+        subTrackEl ? subLook('width', 'Subtitle width', SUB_WIDTHS, 'Wide joins short lines into one') : null,
         stepper('Subtitle timing', secs(subOffset), (d) => setSubOffset(d ? subOffset + d * 0.25 : 0), subTrackEl ? 'G earlier, H later' : burn ? 'Not available for subtitles that Plex draws into the video' : 'Choose a subtitle first'),
         stepper('Audio delay', secs(audioDelay), (d) => setAudioDelay(d ? audioDelay + d * 0.1 : 0), 'Delays the sound when it plays before the picture'),
       ),
+    );
+  }
+
+  // One row of the subtitle look (Settings > Subtitles), for subtitles this app draws.
+  function subLook(key, label, table, help = '') {
+    const st = (prefs.subtitleStyle = { ...DEFAULT_SUB_STYLE, ...(prefs.subtitleStyle || {}) });
+    const set = (k) => {
+      st[key] = k;
+      applySubtitleStyle(st);
+      applySubOffset();
+      savePrefs();
+      buildPanel();
+    };
+    return h(
+      'div',
+      { class: 'tune' },
+      h('span', { class: 'tune-label' }, label, help ? h('small', {}, help) : null),
+      h('div', { class: 'tune-ctl speeds' }, Object.entries(table).map(([k, v]) => h('button', { class: 'button chip small', 'aria-pressed': String(st[key] === k), onclick: () => set(k) }, v[0]))),
     );
   }
 
@@ -683,16 +712,26 @@ export async function renderPlayer(main, { id, params }) {
     applySubOffset();
     if (!panel.hidden) buildPanel();
   }
+  // Shift the cues by the timing offset and place them as Settings > Subtitles asks. Also runs when
+  // the track loads, and drops cues that repeat the one before them (same text and times), which
+  // some subtitle files have and which would show the line twice.
   function applySubOffset() {
-    const cues = subTrackEl?.track?.cues;
-    if (!cues) return;
-    for (const c of cues) {
+    const track = subTrackEl?.track;
+    if (!track?.cues) return;
+    let prev = null;
+    for (const c of [...track.cues]) {
       if (c.baseStart === undefined) {
+        if (prev && prev.baseStart === c.startTime && prev.baseEnd === c.endTime && prev.baseText === c.text) {
+          track.removeCue(c);
+          continue;
+        }
         c.baseStart = c.startTime;
         c.baseEnd = c.endTime;
       }
       c.startTime = Math.max(0, c.baseStart + subOffset);
       c.endTime = Math.max(0, c.baseEnd + subOffset);
+      layoutCue(c, state.prefs?.subtitleStyle);
+      prev = c;
     }
     // Redraw the cues at the current time.
     subTrackEl.track.mode = 'hidden';
@@ -1142,7 +1181,8 @@ export async function renderPlayer(main, { id, params }) {
     root.classList.remove('idle');
     clearTimeout(idle);
     idle = setTimeout(() => {
-      if (!video.paused && panel.hidden && stats.hidden && !root.matches(':has(.p-bar:hover)')) root.classList.add('idle');
+      // On a TV, the controls stay up while the remote is on one of them.
+      if (!video.paused && panel.hidden && stats.hidden && !root.matches(':has(.p-bar:hover)') && !(window.marquee.tv && root.matches(':has(.p-bar:focus-within)'))) root.classList.add('idle');
     }, 1500);
   }
   root.addEventListener('mousemove', poke);
@@ -1243,7 +1283,8 @@ function toVtt(text, codec) {
   const t = text.replace(/^﻿/, '').replace(/\r/g, '');
   if (/^WEBVTT/.test(t)) return t;
   if (codec === 'ass' || codec === 'ssa' || /^\[Script Info\]/m.test(t)) return assToVtt(t);
-  return 'WEBVTT\n\n' + t.replace(/(\d+:\d+:\d+),(\d+)/g, '$1.$2');
+  // SRT files can carry ASS override tags such as {\an8}; WebVTT would show them as text.
+  return 'WEBVTT\n\n' + t.replace(/(\d+:\d+:\d+),(\d+)/g, '$1.$2').replace(/\{\\[^}]*\}/g, '');
 }
 
 function assToVtt(t) {
