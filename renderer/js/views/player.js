@@ -202,7 +202,9 @@ export async function renderPlayer(main, { id, params }) {
   let videoCopied = false;
   const DECODE_ERROR = 3;
 
-  function start(atSec, { paused = false } = {}) {
+  // preload: buffer without the video element (dash.js preload()); attachView() later plays it.
+  // A paused initialize() fetches only the track headers, and Play then waits about 4 seconds more.
+  function start(atSec, { paused = false, preload = false } = {}) {
     if (dash) {
       dash.reset();
       plex.stopTranscode(session);
@@ -211,7 +213,7 @@ export async function renderPlayer(main, { id, params }) {
     loading.hidden = false;
     message.hidden = true;
     streamBurn = burn;
-    const opts = { burn, quality: convertFallback && prefs.quality === 'original' ? '1080' : prefs.quality, mediaIndex };
+    const opts = { burn, quality: convertFallback && prefs.quality === 'original' ? '1080' : prefs.quality, mediaIndex, offset: atSec || 0 };
     videoCopied = false;
     const url = plex.manifestUrl(item.ratingKey, session, opts);
     const player = dashjs.MediaPlayer().create();
@@ -242,6 +244,11 @@ export async function renderPlayer(main, { id, params }) {
     dash.on(dashjs.MediaPlayer.events.ERROR, (e) => {
       if (player !== dash) return;
       const code = e?.error?.code;
+      // A stream that prewarm() started for a released player: let it go quietly; Play starts again.
+      if (suspended) {
+        setTimeout(() => player === dash && coolDown());
+        return;
+      }
       // After a long pause (for example, the computer slept), release the stream instead of
       // starting a new transcode that nobody is watching. Play starts it again.
       if (DOWNLOAD_ERRORS.has(code) && pausedTooLong()) {
@@ -289,7 +296,11 @@ export async function renderPlayer(main, { id, params }) {
       })
       .catch(() => {})
       .finally(() => {
-        if (player === dash) player.initialize(video, atSec > 1 ? `${url}#t=${Math.floor(atSec)}` : url, !paused);
+        if (player !== dash) return;
+        if (preload) {
+          player.initialize(null, url, true, Math.floor(atSec));
+          player.preload();
+        } else player.initialize(video, atSec > 1 ? `${url}#t=${Math.floor(atSec)}` : url, !paused);
       });
   }
 
@@ -951,7 +962,10 @@ export async function renderPlayer(main, { id, params }) {
   // While paused, report the pause and ping the transcode, as Plex Web does, so Plex keeps it.
   // After PAUSE_LIMIT the player releases the stream (see suspend()).
   const heartbeat = setInterval(() => {
-    if (suspended) return;
+    if (suspended) {
+      if (suspended.warm && Date.now() - suspended.warm > WARM_LIMIT) coolDown();
+      return;
+    }
     if (!video.paused) return report('playing');
     if (pausedTooLong()) return suspend();
     report('paused');
@@ -988,11 +1002,41 @@ export async function renderPlayer(main, { id, params }) {
     tick();
   }
   function resumeStream() {
-    const { at } = suspended;
+    const { at, warm, warmAt } = suspended;
     suspended = null;
     pausedAt = 0;
-    start(at);
+    // A seek since prewarm() moved the position: start there instead (start() ends the warm stream).
+    if (!warm || !dash || Math.abs(at - warmAt) > 1) return start(at);
+    // prewarm() already buffered the stream: attaching the video plays it (autoplay).
+    loading.hidden = false;
+    dash.attachView(video);
   }
+  // A new transcode takes about 4 seconds before its first data arrives (Plex starts it at the
+  // position; measured 2026-12-10). So when the user comes back to a released player (mouse
+  // movement, a key, or the window coming to the front), start it now, paused, and let Play use it.
+  // Plex ends a transcode after 180 seconds without requests, so an unused warm stream is let go
+  // after WARM_LIMIT.
+  const WARM_LIMIT = 120000;
+  function prewarm() {
+    if (!suspended || suspended.warm || parked) return;
+    suspended.warm = Date.now();
+    suspended.warmAt = suspended.at;
+    start(suspended.at, { preload: true });
+    loading.hidden = true;
+  }
+  function coolDown() {
+    if (!suspended?.warm) return;
+    suspended.warm = 0;
+    plex.stopTranscode(session);
+    dash?.reset();
+    dash = null;
+    session = uuid();
+    window.marquee.setActiveStream(null);
+    loading.hidden = true;
+  }
+  const onWindowBack = () => document.visibilityState === 'visible' && prewarm();
+  window.addEventListener('focus', onWindowBack);
+  document.addEventListener('visibilitychange', onWindowBack);
 
   // ---------- picture-in-picture ----------
   // inPip: the video shows in the PiP window. parked: the user has left this page, and the app keeps
@@ -1178,6 +1222,7 @@ export async function renderPlayer(main, { id, params }) {
   // ---------- idle hiding and keys ----------
   let idle;
   function poke() {
+    prewarm();
     root.classList.remove('idle');
     clearTimeout(idle);
     idle = setTimeout(() => {
@@ -1246,6 +1291,8 @@ export async function renderPlayer(main, { id, params }) {
       pip.release(pipSource);
     }
     document.removeEventListener('keydown', onKey);
+    window.removeEventListener('focus', onWindowBack);
+    document.removeEventListener('visibilitychange', onWindowBack);
     offFullscreen();
     clearInterval(heartbeat);
     clearInterval(countdown);

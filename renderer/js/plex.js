@@ -296,7 +296,7 @@ export class Plex {
   }
   // burn: Plex draws the selected subtitle into the video. Otherwise Plex leaves subtitles out of the
   // stream and the player shows external text subtitles itself.
-  streamParams(ratingKey, session, { burn = false, quality = 'original', mediaIndex = 0 } = {}) {
+  streamParams(ratingKey, session, { burn = false, quality = 'original', mediaIndex = 0, offset = 0 } = {}) {
     const q = QUALITY[quality] || QUALITY.original;
     return {
       path: `/library/metadata/${ratingKey}`,
@@ -304,6 +304,9 @@ export class Plex {
       partIndex: 0,
       protocol: 'dash',
       fastSeek: 1,
+      // Where the transcode starts, in seconds. Without it Plex starts at 0 and must seek again
+      // when the first segment request asks for the resume position.
+      offset: Math.max(0, Math.floor(offset)),
       directPlay: 0,
       directStream: q.directStream,
       directStreamAudio: 1,
