@@ -1,0 +1,43 @@
+/* Marquee on Android TV (added by scripts/tv.mjs). The remote moves focus, so focus must be easy
+   to see from across the room, and there's no mouse pointer. */
+html.tv,
+html.tv * {
+  cursor: none !important;
+}
+html.tv :focus {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+html.tv .whos-user:focus {
+  outline: none;
+}
+html.tv .card:focus {
+  outline: none;
+}
+html.tv .card:focus .art {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+  transform: scale(1.04);
+  transition: transform 0.15s;
+}
+html.tv .menu :focus,
+html.tv .dialog :focus {
+  outline-offset: -2px;
+}
+html.tv .signin-code {
+  font-size: 64px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-align: center;
+  margin: 8px 0;
+}
+html.tv .tv-note {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  padding: 16px 24px;
+  border-radius: 16px;
+  z-index: 10000;
+  max-width: 80vw;
+}

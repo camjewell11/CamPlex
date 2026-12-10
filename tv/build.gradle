@@ -1,0 +1,8 @@
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}
+// scripts/tv.mjs builds in Docker with MARQUEE_TV_BUILD set, so build output stays out of OneDrive.
+def outside = System.getenv('MARQUEE_TV_BUILD')
+if (outside) {
+    allprojects { layout.buildDirectory = new File(outside, project.name) }
+}

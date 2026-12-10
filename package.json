@@ -13,7 +13,8 @@
     "dist": "npm run vendor && electron-builder --win nsis",
     "dist:dir": "npm run vendor && electron-builder --win dir",
     "dist:mac": "npm run vendor && electron-builder --mac dmg --universal --publish never",
-    "web": "node scripts/web.mjs"
+    "web": "node scripts/web.mjs",
+    "tv": "node scripts/tv.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",

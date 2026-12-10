@@ -3,6 +3,7 @@ import { Plex } from './plex.js';
 import { h, svg } from './util.js';
 import { setAmbient } from './ambient.js';
 import { renderSignIn } from './views/signin.js';
+import { renderWhosWatching } from './views/whos.js';
 import { renderHome } from './views/home.js';
 import { renderLibrary } from './views/library.js';
 import { renderDetail } from './views/detail.js';
@@ -307,6 +308,15 @@ function updateNav(hashPath) {
   navEl?.querySelectorAll('[data-route]').forEach((a) => a.classList.toggle('active', a.dataset.route === hashPath));
 }
 
+// The TV app calls this when it comes back to the front (MainActivity.onResume). After 30 minutes
+// away, someone else may be watching, so ask again; never in the middle of something playing.
+window.__tvResumed = (awayMs) => {
+  if (!window.marquee.tv || awayMs < 30 * 60 * 1000 || location.hash.startsWith('#/play')) return;
+  sessionStorage.removeItem('marquee.picked');
+  location.hash = '#/home';
+  location.reload();
+};
+
 async function boot() {
   setAmbient(null);
   const app = document.getElementById('app');
@@ -314,6 +324,12 @@ async function boot() {
   if (!status.signedIn) {
     renderSignIn(app, () => location.reload(), status.error);
     return;
+  }
+  // The TV app asks who's watching when it opens, so each person's history and Home rows stay their own.
+  if (window.marquee.tv && !sessionStorage.getItem('marquee.picked')) {
+    const home = await window.marquee.home.users().catch(() => null);
+    if (home?.users?.length > 1) await renderWhosWatching(app, home.users, home.current);
+    sessionStorage.setItem('marquee.picked', '1');
   }
   state.server = status.server;
   state.version = status.version;

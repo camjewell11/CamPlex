@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The version comes from package.json through scripts/tv.mjs (-PmarqueeVersion=0.3.5).
+def ver = (findProperty('marqueeVersion') ?: '0.0.0').toString()
+def parts = ver.tokenize('.').collect { it.replaceAll(/\D.*/, '') as int }
+// Staged by scripts/tv.mjs: the web build (assets/web) and the icons made from build/icon.png (res).
+def stage = System.getenv('MARQUEE_TV_STAGE') ?: "${rootDir}/stage"
+
+android {
+    namespace 'com.camjewell.marquee'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.camjewell.marquee'
+        minSdk 26
+        targetSdk 34
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+        versionName ver
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = ["${stage}/assets"]
+            res.srcDirs = ['src/main/res', "${stage}/res"]
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Sideloaded over ADB, never published: signed with the debug key in the Gradle volume.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

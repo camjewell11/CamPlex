@@ -14,7 +14,7 @@ export class Plex {
       'X-Plex-Version': this.version,
       'X-Plex-Client-Identifier': this.clientId,
       'X-Plex-Platform': 'Generic',
-      'X-Plex-Device': { darwin: 'macOS', ios: 'iPhone', web: 'Web' }[window.marquee?.platform] || 'Windows',
+      'X-Plex-Device': { darwin: 'macOS', ios: 'iPhone', web: 'Web', tv: 'Android TV' }[window.marquee?.platform] || 'Windows',
       'X-Plex-Device-Name': 'Marquee',
       'X-Plex-Token': this.token,
     };
