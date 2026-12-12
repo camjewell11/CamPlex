@@ -10,6 +10,7 @@ import { renderDetail } from './views/detail.js';
 import { renderPlayer } from './views/player.js';
 import { renderSettings } from './views/settings.js';
 import { renderSearch } from './views/search.js';
+import { attachSuggest } from './suggest.js';
 import { renderPlaylists, collectionView } from './views/collection.js';
 import { renderWatchlist, renderDiscover } from './views/watchlist.js';
 import * as pip from './pip.js';
@@ -216,12 +217,12 @@ export function errorPanel(e) {
 function buildNav() {
   const links = [...state.sections, ...state.audioSections].map((s) => h('a', { href: `#/library/${s.key}`, 'data-route': `#/library/${s.key}` }, s.title));
   const input = h('input', { type: 'search', placeholder: 'Search movies and shows', 'aria-label': 'Search' });
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && input.value.trim()) {
-      location.hash = `#/search?q=${encodeURIComponent(input.value.trim())}`;
+  attachSuggest(input, {
+    onSubmit: (q) => {
+      location.hash = `#/search?q=${encodeURIComponent(q)}`;
       input.blur();
       setNavOpen(false);
-    }
+    },
   });
   // On a phone, the links and search fold into a menu (see .navmenu in styles.css).
   const menuBtn = h('button', { class: 'iconlink navmenu', type: 'button', 'aria-label': 'Menu', 'aria-expanded': 'false', onClick: () => setNavOpen(!document.body.classList.contains('nav-open')) }, svg('menu', 20));

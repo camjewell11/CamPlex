@@ -106,8 +106,8 @@ export class Plex {
     const c = await this.get('/hubs/continueWatching', { count: 24 });
     return c.Hub?.[0]?.Metadata || [];
   }
-  async search(query) {
-    const c = await this.get('/hubs/search', { query, limit: 30 });
+  async search(query, limit = 30) {
+    const c = await this.get('/hubs/search', { query, limit });
     return (c.Hub || []).filter((h) => h.Metadata?.length && ['movie', 'show', 'episode'].includes(h.type));
   }
   async history(id) {
