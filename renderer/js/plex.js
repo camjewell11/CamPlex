@@ -296,7 +296,8 @@ export class Plex {
   }
   // burn: Plex draws the selected subtitle into the video. Otherwise Plex leaves subtitles out of the
   // stream and the player shows external text subtitles itself.
-  streamParams(ratingKey, session, { burn = false, quality = 'original', mediaIndex = 0, offset = 0 } = {}) {
+  // convertAudio: Plex converts the audio even when this computer could play the original.
+  streamParams(ratingKey, session, { burn = false, quality = 'original', mediaIndex = 0, offset = 0, convertAudio = false } = {}) {
     const q = QUALITY[quality] || QUALITY.original;
     return {
       path: `/library/metadata/${ratingKey}`,
@@ -309,7 +310,7 @@ export class Plex {
       offset: Math.max(0, Math.floor(offset)),
       directPlay: 0,
       directStream: q.directStream,
-      directStreamAudio: 1,
+      directStreamAudio: convertAudio ? 0 : 1,
       subtitles: burn ? 'burn' : 'none',
       videoQuality: 100,
       maxVideoBitrate: q.bitrate,

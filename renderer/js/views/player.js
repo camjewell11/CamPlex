@@ -201,6 +201,13 @@ export async function renderPlayer(main, { id, params }) {
   let convertFallback = false;
   let videoCopied = false;
   const DECODE_ERROR = 3;
+  // Chromium's MP4 parser rejects some copied audio before anything plays, for example AAC whose
+  // header has channel configuration 0 and a program config element instead (Dexter: Resurrection
+  // S01E01, "CHUNK_DEMUXER_ERROR_APPEND_FAILED: stream parsing failed", error 4). On that error
+  // with copied audio, the player starts again once with Plex converting the audio (audioFallback).
+  let audioFallback = false;
+  let audioCopied = false;
+  const PARSE_ERROR = 4;
 
   // preload: buffer without the video element (dash.js preload()); attachView() later plays it.
   // A paused initialize() fetches only the track headers, and Play then waits about 4 seconds more.
@@ -213,8 +220,9 @@ export async function renderPlayer(main, { id, params }) {
     loading.hidden = false;
     message.hidden = true;
     streamBurn = burn;
-    const opts = { burn, quality: convertFallback && prefs.quality === 'original' ? '1080' : prefs.quality, mediaIndex, offset: atSec || 0 };
+    const opts = { burn, quality: convertFallback && prefs.quality === 'original' ? '1080' : prefs.quality, mediaIndex, offset: atSec || 0, convertAudio: audioFallback };
     videoCopied = false;
+    audioCopied = false;
     const url = plex.manifestUrl(item.ratingKey, session, opts);
     const player = dashjs.MediaPlayer().create();
     dash = player;
@@ -263,6 +271,13 @@ export async function renderPlayer(main, { id, params }) {
         setTimeout(() => player === dash && start(at, { paused: wasPaused }));
         return;
       }
+      if (code === PARSE_ERROR && audioCopied && !audioFallback) {
+        audioFallback = true;
+        const at = video.currentTime;
+        console.warn(`dash error ${code} on copied audio: starting again with Plex converting the audio at ${at.toFixed(1)} s`);
+        setTimeout(() => player === dash && start(at));
+        return;
+      }
       if (code === DECODE_ERROR && videoCopied && !convertFallback) {
         convertFallback = true;
         // The decode error itself pauses the video element, so video.paused says nothing here.
@@ -288,7 +303,10 @@ export async function renderPlayer(main, { id, params }) {
         const s = d.Metadata?.[0]?.Media?.[0]?.Part?.[0]?.Stream || [];
         const v = s.find((x) => x.streamType === 1);
         if (v?.codec === 'av1') av1Codec = av1CodecString(v.height || media.height, v.bitDepth || 8);
-        if (player === dash) videoCopied = v?.decision === 'copy';
+        if (player === dash) {
+          videoCopied = v?.decision === 'copy';
+          audioCopied = s.find((x) => x.streamType === 2)?.decision === 'copy';
+        }
         decisionText = s
           .filter((x) => x.streamType < 3)
           .map((x) => `${x.streamType === 1 ? 'Video' : 'Audio'}: ${x.decision === 'copy' ? 'copied' : 'converted'} as ${x.codec.toUpperCase()}${x.channels ? ` ${x.channels} ch` : ''}`)
@@ -883,6 +901,7 @@ export async function renderPlayer(main, { id, params }) {
   async function chooseAudio(a) {
     streams.filter((s) => s.streamType === 2).forEach((s) => (s.selected = s === a));
     await plex.selectStreams(part.id, { audioStreamID: a.id });
+    audioFallback = false;
     start(video.currentTime);
   }
   async function chooseQuality(k) {
