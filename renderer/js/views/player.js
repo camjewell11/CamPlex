@@ -141,7 +141,7 @@ export async function renderPlayer(main, { id, params }) {
   const miniProg = h('div', { class: 'm-prog' }, h('span'));
   const mini = h(
     'div',
-    { class: 'p-mini', onclick: (e) => e.target === mini && expandMini() },
+    { class: 'p-mini', onclick: (e) => e.target === mini && !miniDragged && expandMini() },
     h('button', { class: 'ctl m-close', 'aria-label': 'Close', title: 'Stop and close', onclick: () => closeMini() }, svg('close', 18)),
     h(
       'div',
@@ -155,6 +155,49 @@ export async function renderPlayer(main, { id, params }) {
   );
   const root = h('div', { class: 'player' }, video, pipNote, loading, flash, top, pipEdge, skipBtn, upNext, panel, stats, message, bar, mini);
   main.append(root);
+
+  // Dragging the mini player moves it with the pointer; on release it goes to the nearest corner,
+  // which is kept for next time. A drag of a few pixels or less still counts as a click.
+  const CORNERS = ['br', 'bl', 'tr', 'tl'];
+  const setCorner = (c) => {
+    for (const k of CORNERS) root.classList.toggle(`corner-${k}`, k === c);
+  };
+  setCorner(CORNERS.includes(localStorage.getItem('miniCorner')) ? localStorage.getItem('miniCorner') : 'br');
+  let miniDragged = false;
+  mini.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target !== mini) return;
+    const box = root.parentElement;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let moved = false;
+    miniDragged = false;
+    mini.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const dx = ev.clientX - x0;
+      const dy = ev.clientY - y0;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      moved = true;
+      root.classList.add('m-dragging');
+      box.style.transform = `translate(${dx}px, ${dy}px)`;
+    };
+    const up = () => {
+      mini.removeEventListener('pointermove', move);
+      mini.removeEventListener('pointerup', up);
+      mini.removeEventListener('pointercancel', up);
+      root.classList.remove('m-dragging');
+      if (!moved) return;
+      miniDragged = true;
+      setTimeout(() => (miniDragged = false));
+      const r = box.getBoundingClientRect();
+      const c = `${r.top + r.height / 2 > innerHeight / 2 ? 'b' : 't'}${r.left + r.width / 2 > innerWidth / 2 ? 'r' : 'l'}`;
+      box.style.transform = '';
+      setCorner(c);
+      localStorage.setItem('miniCorner', c);
+    };
+    mini.addEventListener('pointermove', move);
+    mini.addEventListener('pointerup', up);
+    mini.addEventListener('pointercancel', up);
+  });
 
   // ---------- stream ----------
   let session = uuid();
@@ -209,6 +252,11 @@ export async function renderPlayer(main, { id, params }) {
   let audioCopied = false;
   const PARSE_ERROR = 4;
 
+  // Where a restart after an error should begin. Before the stream has loaded anything, the video
+  // element reads 0, so a resume at 10:00 that failed at once restarted at the beginning.
+  let streamAt = 0;
+  const restartAt = () => (video.readyState > 0 ? video.currentTime : streamAt);
+
   // preload: buffer without the video element (dash.js preload()); attachView() later plays it.
   // A paused initialize() fetches only the track headers, and Play then waits about 4 seconds more.
   function start(atSec, { paused = false, preload = false } = {}) {
@@ -220,6 +268,7 @@ export async function renderPlayer(main, { id, params }) {
     loading.hidden = false;
     message.hidden = true;
     streamBurn = burn;
+    streamAt = atSec || 0;
     const opts = { burn, quality: convertFallback && prefs.quality === 'original' ? '1080' : prefs.quality, mediaIndex, offset: atSec || 0, convertAudio: audioFallback };
     videoCopied = false;
     audioCopied = false;
@@ -265,15 +314,15 @@ export async function renderPlayer(main, { id, params }) {
       }
       if (DOWNLOAD_ERRORS.has(code) && Date.now() - lastRestart > 60000) {
         lastRestart = Date.now();
-        console.warn(`dash error ${code}: starting a new transcode at ${video.currentTime.toFixed(1)} s`);
-        const at = video.currentTime;
+        const at = restartAt();
+        console.warn(`dash error ${code}: starting a new transcode at ${at.toFixed(1)} s`);
         const wasPaused = video.paused;
         setTimeout(() => player === dash && start(at, { paused: wasPaused }));
         return;
       }
       if (code === PARSE_ERROR && audioCopied && !audioFallback) {
         audioFallback = true;
-        const at = video.currentTime;
+        const at = restartAt();
         console.warn(`dash error ${code} on copied audio: starting again with Plex converting the audio at ${at.toFixed(1)} s`);
         setTimeout(() => player === dash && start(at));
         return;
@@ -281,7 +330,7 @@ export async function renderPlayer(main, { id, params }) {
       if (code === DECODE_ERROR && videoCopied && !convertFallback) {
         convertFallback = true;
         // The decode error itself pauses the video element, so video.paused says nothing here.
-        const at = video.currentTime;
+        const at = restartAt();
         console.warn(`dash error ${code} on copied video: starting again with Plex converting the video at ${at.toFixed(1)} s`);
         setTimeout(() => player === dash && start(at));
         return;
