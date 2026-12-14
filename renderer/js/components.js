@@ -2,7 +2,7 @@
 import { h, svg, episodeCode, debounce } from './util.js';
 import { state } from './app.js';
 import { setAmbient, ambientOf } from './ambient.js';
-import { showMenu, watchedItem, continueItem, playlistItem } from './menu.js';
+import { showMenu, watchedItem, unwatchedItem, continueItem, playlistItem } from './menu.js';
 
 const hoverAmbient = debounce((item) => {
   if (state.prefs?.ambientOnHover) setAmbient(ambientOf(item));
@@ -53,6 +53,7 @@ function cardMenu(card, item, rebuild, { inContinue = false } = {}) {
     item.type === 'show' || item.type === 'season' ? { label: 'Shuffle', icon: 'shuffle', run: () => (location.hash = `#/play/${item.ratingKey}?shuffle=1`) } : null,
     item.type === 'episode' || item.type === 'show' || item.type === 'season' ? '-' : null,
     watchedItem(item, onChange),
+    unwatchedItem(item, onChange),
     inContinue || item.viewOffset ? continueItem(item, onChange) : null,
     playlistItem(item),
   ];

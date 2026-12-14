@@ -7,7 +7,7 @@ import { imageOf } from '../plex.js';
 import { play, onDeckOf } from '../actions.js';
 import { watchlistButton } from './watchlist.js';
 import { playOnButton } from '../remote.js';
-import { showMenu, watchedItem, continueItem, playlistItem, serverItems, starRating } from '../menu.js';
+import { showMenu, watchedItem, unwatchedItem, hasProgress, continueItem, playlistItem, serverItems, starRating } from '../menu.js';
 import { downloadItems } from '../downloads.js';
 import { seerrPage, requestState, requestMore, reportIssue } from '../seerr.js';
 import { showSubtitles } from '../showsubs.js';
@@ -80,13 +80,21 @@ function plate(item, show, audio) {
   const resume = item.viewOffset ? item : onDeckOf(item);
   const playLabel = item.type === 'show' ? (resume ? `${resume.viewOffset ? 'Resume' : 'Play'} ${episodeCode(resume)}` : 'Play') : item.viewOffset ? `Resume from ${Math.floor(item.viewOffset / 60000)} min` : 'Play';
 
-  const watchBtn = h('button', { class: 'button glass', 'aria-pressed': String(watched) }, svg('check', 16), watched ? 'Watched' : 'Mark watched');
-  watchBtn.addEventListener('click', async () => {
-    const now = watchBtn.getAttribute('aria-pressed') !== 'true';
-    await plex.markWatched(item.ratingKey, now);
-    watchBtn.setAttribute('aria-pressed', String(now));
-    watchBtn.lastChild.textContent = now ? 'Watched' : 'Mark watched';
-  });
+  // Mark watched shows until the title is fully watched; Mark unwatched shows once any of it is
+  // watched or in progress (both for a partly watched show). Either one redraws the page, since
+  // the Play label and the resume point change too.
+  const setWatched = async (btn, now) => {
+    btn.disabled = true;
+    try {
+      await plex.markWatched(item.ratingKey, now);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    } catch (e) {
+      console.error(e);
+      btn.disabled = false;
+    }
+  };
+  const watchBtn = watched ? null : h('button', { class: 'button glass', onclick: (e) => setWatched(e.currentTarget, true) }, svg('check', 16), item.type === 'show' ? 'Mark show watched' : 'Mark watched');
+  const unwatchBtn = hasProgress(item) ? h('button', { class: 'button glass', onclick: (e) => setWatched(e.currentTarget, false) }, svg('reset', 16), item.type === 'show' ? 'Mark show unwatched' : 'Mark unwatched') : null;
 
   const trailer = item.primaryExtraKey ? item.primaryExtraKey.split('/').pop() : null;
   return h(
@@ -106,6 +114,7 @@ function plate(item, show, audio) {
       item.viewOffset ? h('button', { class: 'button glass', onclick: () => play(item, { fromStart: true }) }, 'Play from start') : null,
       trailer ? h('a', { class: 'button glass', href: `#/play/${trailer}` }, 'Trailer') : null,
       watchBtn,
+      unwatchBtn,
       watchlistButton(item),
       playOnButton(item),
       audio ? audio.button : null,
@@ -329,7 +338,7 @@ async function seasonsBlock(show, wanted, focusKey) {
 function episodeRow(ep, onChange) {
   const { plex } = state;
   const menu = (at) =>
-    showMenu(at, [{ label: 'Episode details', icon: 'info', run: () => (location.hash = `#/item/${ep.ratingKey}`) }, '-', watchedItem(ep, onChange), ep.viewOffset ? continueItem(ep, onChange) : null, playlistItem(ep)], {
+    showMenu(at, [{ label: 'Episode details', icon: 'info', run: () => (location.hash = `#/item/${ep.ratingKey}`) }, '-', watchedItem(ep, onChange), unwatchedItem(ep, onChange), ep.viewOffset ? continueItem(ep, onChange) : null, playlistItem(ep)], {
       label: `Actions for episode ${ep.index}`,
     });
   const pct = ep.viewOffset && ep.duration ? (ep.viewOffset / ep.duration) * 100 : 0;

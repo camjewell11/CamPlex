@@ -182,8 +182,10 @@ export function dialog(title, body, actions = [{ label: 'Close' }]) {
 }
 
 // ---------- shared title actions ----------
-const isWatched = (item) => (item.type === 'show' || item.type === 'season' ? item.leafCount > 0 && item.viewedLeafCount === item.leafCount : !!item.viewCount && !item.viewOffset);
+export const isWatched = (item) => (item.type === 'show' || item.type === 'season' ? item.leafCount > 0 && item.viewedLeafCount === item.leafCount : !!item.viewCount && !item.viewOffset);
 const watchable = (item) => ['movie', 'episode', 'show', 'season'].includes(item.type);
+// Anything watched, in progress, or partly watched (a show or season with some episodes seen).
+export const hasProgress = (item) => (item.type === 'show' || item.type === 'season' ? (item.viewedLeafCount || 0) > 0 : !!item.viewCount || !!item.viewOffset);
 
 export function watchedItem(item, onChange) {
   if (!watchable(item)) return null;
@@ -194,6 +196,20 @@ export function watchedItem(item, onChange) {
     icon: 'check',
     run: async () => {
       if (await attempt(watched ? 'Marked unwatched' : 'Marked watched', () => state.plex.markWatched(item.ratingKey, !watched))) onChange?.('watched');
+    },
+  };
+}
+
+// Mark unwatched for a title that is in progress or partly watched, where watchedItem offers only
+// Mark watched. Plex clears the resume point too, so the title starts from the beginning.
+export function unwatchedItem(item, onChange) {
+  if (!watchable(item) || isWatched(item) || !hasProgress(item)) return null;
+  const noun = item.type === 'show' ? ' show' : item.type === 'season' ? ' season' : '';
+  return {
+    label: `Mark${noun} unwatched`,
+    icon: 'reset',
+    run: async () => {
+      if (await attempt('Marked unwatched', () => state.plex.markWatched(item.ratingKey, false))) onChange?.('watched');
     },
   };
 }
