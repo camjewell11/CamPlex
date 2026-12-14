@@ -808,6 +808,13 @@ html.mac body.fullscreen .p-top { padding-left: 24px; }
   border: 1px solid var(--edge);
   box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.9);
 }
+/* The user can drag the mini player to another corner (corner-* class on the player, see
+   player.js). The top corners stay below the navigation bar. */
+.bg-player:has(> .player.mini.corner-bl) { right: auto; left: 24px; }
+.bg-player:has(> .player.mini.corner-tr) { bottom: auto; top: calc(var(--nav-h) + 16px); }
+.bg-player:has(> .player.mini.corner-tl) { right: auto; left: 24px; bottom: auto; top: calc(var(--nav-h) + 16px); }
+.bg-player:has(> .player.mini.m-dragging) { box-shadow: 0 32px 80px -20px rgb(0 0 0 / 0.95); }
+.player.mini.m-dragging .p-mini { cursor: grabbing; }
 .p-mini { display: none; }
 .player.mini { cursor: auto !important; }
 .player.mini > :not(.player-video, .p-loading, .p-mini) { display: none !important; }

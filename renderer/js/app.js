@@ -129,6 +129,9 @@ function runCleanup(c) {
   }
 }
 
+// True while a player keeps playing outside the player page (the mini player or PiP).
+export const playingInBackground = () => !!parked;
+
 export function endBackground() {
   const c = parked;
   parked = null;

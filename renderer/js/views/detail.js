@@ -1,6 +1,6 @@
 // Title page: backdrop, title plate, file details, seasons, cast, extras, and related titles.
 import { h, svg, duration, bytes, dateText, relativeDate, episodeCode, uuid, libraryName, airDateText, isPlaceholderTitle } from '../util.js';
-import { state } from '../app.js';
+import { state, playingInBackground } from '../app.js';
 import { posterCard, landscapeCard, row, ratingsList } from '../components.js';
 import { setAmbient, ambientOf } from '../ambient.js';
 import { imageOf } from '../plex.js';
@@ -394,13 +394,14 @@ function extraLabel(x) {
   return [kinds[x.extraType] || 'Extra', x.duration ? duration(x.duration) : ''].filter(Boolean).join(', ');
 }
 
-// Theme music fades in under the page and stops when you leave it.
+// Theme music fades in under the page and stops when you leave it. It stays off while the mini
+// player or PiP is playing something; the button still turns it on.
 function themeMusic(look) {
   const { plex } = state;
   if (!look.theme) return null;
   const el = new Audio(plex.url(look.theme));
   el.volume = 0;
-  let on = state.prefs.themeMusic;
+  let on = state.prefs.themeMusic && !playingInBackground();
   let fade;
   const ramp = (to) => {
     clearInterval(fade);
