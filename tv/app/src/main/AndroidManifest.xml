@@ -26,5 +26,18 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The Netflix button on the SHIELD remote opens Marquee (NetflixKeyService.java). -->
+        <service
+            android:name=".NetflixKeyService"
+            android:label="@string/netflix_key_label"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/netflix_key_service" />
+        </service>
     </application>
 </manifest>
