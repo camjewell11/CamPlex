@@ -1,5 +1,5 @@
-# Builds the macOS disk image (universal: Apple silicon and Intel) on a GitHub macOS runner and
-# attaches it to a release. Runs when a release is published, or by hand for an existing release.
+# Builds the macOS disk images on a GitHub macOS runner and attaches them to a release: the regular
+# one (universal, macOS 13 or later) and the legacy one (Intel, macOS 11 or later, Electron 37). Runs when a release is published, or by hand for an existing release.
 name: macOS build
 
 on:
@@ -13,12 +13,18 @@ on:
       ref:
         description: Branch, tag, or commit to build (defaults to the release tag)
         required: false
+      build:
+        description: Which disk image to build
+        type: choice
+        options: [all, universal, bigsur]
+        default: all
 
 permissions:
   contents: write
 
 jobs:
   dmg:
+    if: github.event_name == 'release' || inputs.build != 'bigsur'
     runs-on: macos-latest
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -43,5 +49,40 @@ jobs:
           path: dist/*.dmg
       - name: Attach to the release
         run: gh release upload "$TAG" dist/*.dmg --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  bigsur:
+    if: github.event_name == 'release' || inputs.build != 'universal'
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.event.release.tag_name || inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the disk image
+        run: npm run dist:mac-bigsur
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Check the signature, architecture, and minimum macOS version
+        run: |
+          app=dist/mac/Marquee.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -archs "$app/Contents/MacOS/Marquee" | grep -qx x86_64
+          min=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")
+          echo "Minimum macOS: $min"
+          case "$min" in 11|11.*) ;; *) echo "Expected macOS 11"; exit 1 ;; esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marquee-bigsur-dmg
+          path: dist/*.dmg
+      - name: Attach to the release
+        run: gh release upload "$TAG" dist/*-bigsur.dmg --clobber
         env:
           GH_TOKEN: ${{ github.token }}

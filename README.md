@@ -8,7 +8,8 @@ it supports picture-in-picture, downloads, casting from other Plex apps, and aut
 | Platform | Installer |
 |---|---|
 | Windows 10 and 11 | [Marquee.Setup.0.3.10.exe](https://github.com/camjewell11/CamPlex/releases/download/v0.3.10/Marquee.Setup.0.3.10.exe) |
-| macOS (Apple silicon and Intel) | [Marquee-0.3.10-universal.dmg](https://github.com/camjewell11/CamPlex/releases/download/v0.3.10/Marquee-0.3.10-universal.dmg) |
+| macOS 13 or later (Apple silicon and Intel) | [Marquee-0.3.10-universal.dmg](https://github.com/camjewell11/CamPlex/releases/download/v0.3.10/Marquee-0.3.10-universal.dmg) |
+| macOS 11 or 12 (Intel) | [Marquee-0.3.10-bigsur.dmg](https://github.com/camjewell11/CamPlex/releases/download/v0.3.10/Marquee-0.3.10-bigsur.dmg) |
 
 For every version, see [Releases](https://github.com/camjewell11/CamPlex/releases).
 
@@ -29,7 +30,8 @@ Marquee checks for a newer release each time it starts and offers to install it.
 3. Open Marquee from **Applications**. Because the app isn't notarized by Apple, macOS blocks it the
    first time.
 4. Open **System Settings** > **Privacy & Security**, scroll to the message about Marquee, and click
-   **Open Anyway**. Then confirm.
+   **Open Anyway**. Then confirm. On macOS 11 or 12, open **System Preferences** >
+   **Security & Privacy** > **General** instead.
 
 If macOS says that Marquee is damaged, run this command in Terminal, and then open the app again:
 
@@ -54,7 +56,8 @@ npm install
 npm start          # run from source
 npm run dist       # Windows installer, in dist/
 npm run dist:mac   # macOS disk image, in dist/ (must run on a Mac)
+npm run dist:mac-bigsur   # macOS 11 and 12 disk image, on Electron 37 (must run on a Mac)
 ```
 
-The **macOS build** workflow in GitHub Actions builds the disk image on a macOS runner and attaches
-it to each published release.
+The **macOS build** workflow in GitHub Actions builds both disk images on a macOS runner and attaches
+them to each published release.

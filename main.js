@@ -33,6 +33,8 @@ const TITLE_BAR = { color: '#00000000', symbolColor: '#f2f4f8', height: 44 };
 // macOS draws its own window buttons (the traffic lights) at the top left; the renderer clears
 // space for them (html.mac in styles.css) and there's no overlay to manage.
 const MAC = process.platform === 'darwin';
+// The legacy macOS build (electron-builder.bigsur.cjs) runs Electron 37, for macOS 11 and 12.
+const MAC_LEGACY = MAC && parseInt(process.versions.electron, 10) < 38;
 
 function readSettings() {
   try {
@@ -593,7 +595,8 @@ async function checkForUpdate() {
   const j = await r.json();
   const latest = String(j.tag_name || '').replace(/^v/i, '');
   // GitHub replaces the spaces in "Marquee Setup 0.3.0.exe" with dots.
-  const pattern = MAC ? /^Marquee-[\d.]+(-universal)?\.dmg$/i : /^Marquee[ .-]Setup[ .-][\d.]+\.exe$/i;
+  // The legacy macOS build takes only its own .dmg: the regular one doesn't run on macOS 11.
+  const pattern = MAC_LEGACY ? /^Marquee-[\d.]+-bigsur\.dmg$/i : MAC ? /^Marquee-[\d.]+(-universal)?\.dmg$/i : /^Marquee[ .-]Setup[ .-][\d.]+\.exe$/i;
   const asset = (j.assets || []).find((a) => pattern.test(a.name));
   const available = !!asset && isNewer(latest, VERSION);
   updateInfo = available
