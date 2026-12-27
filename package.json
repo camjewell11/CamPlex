@@ -13,6 +13,7 @@
     "dist": "npm run vendor && electron-builder --win nsis",
     "dist:dir": "npm run vendor && electron-builder --win dir",
     "dist:mac": "npm run vendor && electron-builder --mac dmg --universal --publish never",
+    "dist:mac-bigsur": "npm run vendor && electron-builder --config electron-builder.bigsur.cjs --mac dmg --x64 --publish never",
     "web": "node scripts/web.mjs",
     "tv": "node scripts/tv.mjs"
   },
