@@ -6,6 +6,7 @@ const os = require('os');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const { Companion } = require('./companion');
+const { createOffline } = require('./offline');
 
 const VERSION = require('./package.json').version;
 const ROOT = __dirname;
@@ -461,10 +462,19 @@ const pipAlive = () => pipWin && !pipWin.isDestroyed();
 // on the taskbar and groups the window with its pinned shortcut.
 if (process.platform === 'win32') app.setAppUserModelId('com.camjewell.marquee');
 
+// ---------- offline library (offline.js) ----------
+const offline = createOffline({
+  app, net, dialog, shell, plexHeaders, readSettings, writeSettings,
+  getWindow: () => win,
+  credentials: () => readCredentialsCached(),
+});
+
 app.whenReady().then(() => {
+  offline.setup(ipcMain);
   protocol.handle('app', (req) => {
     const u = new URL(req.url);
     const rel = decodeURIComponent(u.pathname).replace(/^\/+/, '');
+    if (rel.startsWith('offline/')) return offline.serve(rel, req);
     const full = path.normalize(path.join(ROOT, rel));
     const allowed = [path.join(ROOT, 'renderer')];
     if (!allowed.some((a) => full.startsWith(a + path.sep))) return new Response('Not found', { status: 404 });

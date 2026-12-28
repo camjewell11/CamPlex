@@ -94,7 +94,11 @@ async function queueId() {
   const q = mc.DownloadQueue?.[0]?.id;
   if (!q) throw new Error('This Plex server has no download queue.');
   // Items left from an earlier run (the window closed mid-download) only hold server disk space.
-  const left = (await state.plex.get(`/downloadQueue/${q}/items`)).DownloadQueueItem || [];
+  // The offline library uses the same queue, so its items stay. Read the list first: owned() then
+  // covers every item in it.
+  const all = (await state.plex.get(`/downloadQueue/${q}/items`)).DownloadQueueItem || [];
+  const owned = await window.marquee.offline.owned();
+  const left = owned ? all.filter((i) => !owned.includes(i.id)) : [];
   if (left.length) await state.plex.del(`/downloadQueue/${q}/items/${left.map((i) => i.id).join(',')}`).catch(() => {});
   queue = q;
   return q;

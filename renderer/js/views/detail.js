@@ -8,7 +8,7 @@ import { play, onDeckOf } from '../actions.js';
 import { watchlistButton } from './watchlist.js';
 import { playOnButton } from '../remote.js';
 import { showMenu, watchedItem, unwatchedItem, hasProgress, continueItem, playlistItem, serverItems, starRating } from '../menu.js';
-import { downloadItems } from '../downloads.js';
+import { downloadButton, offlineItems, canSave, episodesDialog } from '../offline.js';
 import { seerrPage, requestState, requestMore, reportIssue } from '../seerr.js';
 import { showSubtitles } from '../showsubs.js';
 
@@ -116,6 +116,7 @@ function plate(item, show, audio) {
       watchBtn,
       unwatchBtn,
       watchlistButton(item),
+      downloadButton(item),
       playOnButton(item),
       audio ? audio.button : null,
       item.type === 'show' ? requestMoreButton(item) : null,
@@ -181,7 +182,6 @@ function moreButton(item, show) {
         playlistItem(item),
         item.viewOffset ? continueItem(item, () => redraw()) : null,
         '-',
-        ...(downloadItems(item).length ? [...downloadItems(item), '-'] : []),
         ...serverItems(item, (kind) => redraw(kind === 'matched' ? 2500 : 300)),
         seerr ? '-' : null,
         seerr ? { label: 'Report an issue', icon: 'flag', run: () => reportIssue(item, show) } : null,
@@ -307,6 +307,7 @@ async function seasonsBlock(show, wanted, focusKey) {
       seasonBtn.disabled = false;
     }
   });
+  const saveBtn = canSave() ? h('button', { class: 'button glass small', onclick: () => current && episodesDialog(current, show) }, svg('download', 14), 'Download season') : null;
   async function select(season) {
     current = season;
     tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.key === season.ratingKey)));
@@ -332,13 +333,13 @@ async function seasonsBlock(show, wanted, focusKey) {
     tabs.append(h('button', { role: 'tab', 'data-key': s.ratingKey, onclick: () => select(s) }, s.index === 0 ? 'Specials' : `Season ${s.index}`));
   }
   if (current) select(current);
-  return h('section', { class: 'seasons' }, h('div', { class: 'season-bar' }, tabs, seasonBtn), list);
+  return h('section', { class: 'seasons' }, h('div', { class: 'season-bar' }, tabs, saveBtn, seasonBtn), list);
 }
 
 function episodeRow(ep, onChange) {
   const { plex } = state;
   const menu = (at) =>
-    showMenu(at, [{ label: 'Episode details', icon: 'info', run: () => (location.hash = `#/item/${ep.ratingKey}`) }, '-', watchedItem(ep, onChange), unwatchedItem(ep, onChange), ep.viewOffset ? continueItem(ep, onChange) : null, playlistItem(ep)], {
+    showMenu(at, [{ label: 'Episode details', icon: 'info', run: () => (location.hash = `#/item/${ep.ratingKey}`) }, '-', watchedItem(ep, onChange), unwatchedItem(ep, onChange), ep.viewOffset ? continueItem(ep, onChange) : null, playlistItem(ep), ...offlineItems(ep, { divider: true })], {
       label: `Actions for episode ${ep.index}`,
     });
   const pct = ep.viewOffset && ep.duration ? (ep.viewOffset / ep.duration) * 100 : 0;

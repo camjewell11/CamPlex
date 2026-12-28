@@ -3,6 +3,7 @@ import { h, svg, episodeCode, debounce } from './util.js';
 import { state } from './app.js';
 import { setAmbient, ambientOf } from './ambient.js';
 import { showMenu, watchedItem, unwatchedItem, continueItem, playlistItem } from './menu.js';
+import { offlineItems } from './offline.js';
 
 const hoverAmbient = debounce((item) => {
   if (state.prefs?.ambientOnHover) setAmbient(ambientOf(item));
@@ -56,6 +57,7 @@ function cardMenu(card, item, rebuild, { inContinue = false } = {}) {
     unwatchedItem(item, onChange),
     inContinue || item.viewOffset ? continueItem(item, onChange) : null,
     playlistItem(item),
+    ...offlineItems(item, { divider: true }),
   ];
   const open = (at) => showMenu(at, items(), { label: `Actions for ${name}` });
   card.addEventListener('contextmenu', (e) => {

@@ -65,6 +65,24 @@ contextBridge.exposeInMainWorld('marquee', {
       return () => ipcRenderer.removeListener('download:update', listener);
     },
   },
+  // Offline library (offline.js).
+  offline: {
+    list: () => ipcRenderer.invoke('offline:list'),
+    add: (items, quality) => ipcRenderer.invoke('offline:add', { items, quality }),
+    remove: (keys) => ipcRenderer.invoke('offline:remove', keys),
+    retry: (key) => ipcRenderer.invoke('offline:retry', key),
+    progress: (key, ms) => ipcRenderer.invoke('offline:progress', { key, ms }),
+    mark: (key, watched) => ipcRenderer.invoke('offline:mark', { key, watched }),
+    sync: () => ipcRenderer.invoke('offline:sync'),
+    owned: () => ipcRenderer.invoke('offline:owned'),
+    folder: (reset) => ipcRenderer.invoke('offline:folder', { reset }),
+    showFolder: () => ipcRenderer.invoke('offline:showFolder'),
+    onUpdate: (cb) => {
+      const listener = (_e, v) => cb(v);
+      ipcRenderer.on('offline:update', listener);
+      return () => ipcRenderer.removeListener('offline:update', listener);
+    },
+  },
   pip: {
     aspect: (ratio) => ipcRenderer.send('pip:aspect', ratio),
     move: (x, y) => ipcRenderer.send('pip:move', x, y),

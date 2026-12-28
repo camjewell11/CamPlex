@@ -1169,6 +1169,27 @@ body.has-audio .downloads { bottom: 112px; }
 body.playing .downloads { display: none; }
 .update-notes { white-space: pre-wrap; max-height: 40vh; overflow-y: auto; color: var(--ink-2); font-size: 13px; }
 
+/* ---------- offline library ---------- */
+.offline-page { display: grid; gap: 28px; align-content: start; }
+.offline-page .page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; }
+.offline-page .page-head .actions { margin-left: auto; }
+.offline-group { display: grid; gap: 12px; }
+.offline-group > header { display: flex; align-items: center; gap: 16px; }
+.offline-poster { width: 56px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; }
+.offline-page .episode.failed .facts span:nth-last-child(1) { color: rgb(255 140 140); }
+.offline-num, .offline-num:hover { cursor: inherit; text-decoration: none; }
+.offline-note { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn-icon { display: inline-flex; }
+.episodes-dialog { display: grid; gap: 14px; }
+.episodes-dialog fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+.episodes-dialog legend { padding: 0 0 4px; font-weight: 700; }
+.choice { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.choice input { accent-color: var(--accent); }
+.warn { color: rgb(255 140 140); }
+.panel .path { overflow-wrap: anywhere; }
+/* The subtitle menu opens over the player (z-index 100). */
+body:has(.offline-player) .menu { z-index: 110; }
+
 /* ---------- phones (the web version on an iPhone) ---------- */
 .navmenu { display: none !important; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; border-radius: 999px; }
 /* The home screen app draws under the status bar (black-translucent), so clear it. */

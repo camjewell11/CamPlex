@@ -1,4 +1,5 @@
 // Settings: server, playback, look, and the Home rows editor.
+import { offlinePanel } from '../offline.js';
 import { h, svg } from '../util.js';
 import { state, savePrefs, defaultPrefs, DEFAULT_FEATURED } from '../app.js';
 import { QUALITY } from '../plex.js';
@@ -132,6 +133,7 @@ export async function renderSettings(main) {
           h('h2', {}, 'Look'),
           toggle('ambientOnHover', 'Light follows the pointer', 'The window background takes the colors of the title you point at.'),
         ),
+        offlinePanel(),
         updatesPanel(),
       ),
       featuredPanel(),

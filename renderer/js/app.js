@@ -19,8 +19,11 @@ import { renderAlbum, renderArtist } from './views/music.js';
 import { renderLiveGuide, renderLivePlayer } from './views/live.js';
 import { initUpdates } from './updates.js';
 import { applySubtitleStyle } from './substyle.js';
+import { canSave, initOffline, loadOffline } from './offline.js';
+import { renderDownloads } from './views/downloads.js';
+import { renderOfflinePlayer } from './views/offline-player.js';
 
-export const state = { plex: null, sections: [], audioSections: [], dvr: null, prefs: null, server: null };
+export const state = { plex: null, sections: [], audioSections: [], dvr: null, prefs: null, server: null, offline: false };
 
 export async function savePrefs() {
   await window.marquee.settings.set(state.prefs);
@@ -98,6 +101,8 @@ const ROUTES = [
   [/^#\/collection\/(\w+)$/, () => collectionView('collection')],
   [/^#\/album\/(\w+)$/, () => renderAlbum],
   [/^#\/artist\/(\w+)$/, () => renderArtist],
+  [/^#\/downloads$/, () => renderDownloads],
+  [/^#\/offline\/(\d+)$/, () => renderOfflinePlayer],
   [/^#\/live$/, () => renderLiveGuide],
   [/^#\/live\/([\w.]+)$/, () => renderLivePlayer],
 ];
@@ -176,11 +181,15 @@ async function route() {
       parked = c;
     } else runCleanup(c);
   }
-  if (!match) {
-    location.hash = '#/home';
+  // Without the server, only the downloads work.
+  const isOffline = /^#\/(downloads$|offline\/)/.test(hashPath);
+  if (!match || (state.offline && !isOffline) || (isOffline && !canSave())) {
+    location.hash = state.offline ? '#/downloads' : '#/home';
     return;
   }
-  document.body.classList.toggle('playing', isPlayer || hashPath.startsWith('#/live/'));
+  const isOfflinePlayer = hashPath.startsWith('#/offline/');
+  if (isOfflinePlayer) endBackground();
+  document.body.classList.toggle('playing', isPlayer || isOfflinePlayer || hashPath.startsWith('#/live/'));
   updateNav(hashPath);
   if (isPlayer && parked) {
     if (parked.ratingKey === id) {
@@ -243,6 +252,7 @@ function buildNav() {
       h('a', { href: '#/watchlist', 'data-route': '#/watchlist' }, 'Watchlist'),
       h('label', { class: 'search' }, svg('search', 16), input),
       fullBtn,
+      canSave() ? h('a', { class: 'iconlink', href: '#/downloads', 'data-route': '#/downloads', 'aria-label': 'Downloads', title: 'Downloads' }, svg('download', 18)) : null,
       h('a', { class: 'iconlink', href: '#/settings', 'data-route': '#/settings', 'aria-label': 'Settings', title: 'Settings' }, svg('settings', 18)),
       menuBtn,
     ),
@@ -252,6 +262,53 @@ function buildNav() {
   });
   return navEl;
 }
+// The bar without the server: the downloads, and a button that connects again.
+function buildOfflineNav() {
+  navEl = h(
+    'nav',
+    { class: 'topnav' },
+    h(
+      'div',
+      { class: 'navbar glass' },
+      h('a', { class: 'wordmark', href: '#/downloads' }, 'Marquee'),
+      h('a', { href: '#/downloads', 'data-route': '#/downloads' }, 'Downloads'),
+      h('span', { class: 'offline-note muted' }, `${state.server?.name || 'The Plex server'} isn't available`),
+      h('button', { class: 'button glass small', onclick: () => location.reload() }, svg('refresh', 14), 'Try again'),
+      fullBtn,
+    ),
+  );
+  return navEl;
+}
+async function bootOffline(app) {
+  state.offline = true;
+  state.prefs = (await window.marquee.settings.get()) || {};
+  applySubtitleStyle(state.prefs.subtitleStyle);
+  mainEl = h('main', { class: 'main', id: 'main' });
+  app.replaceChildren(buildOfflineNav(), mainEl);
+  setupFullscreen();
+  initOffline();
+  window.addEventListener('hashchange', route);
+  if (!location.hash) location.hash = '#/downloads';
+  else route();
+}
+// The library sections. Rejects early, after 8 seconds, when the server doesn't answer and there
+// are downloads to show instead.
+async function connect() {
+  const sections = state.plex.sections();
+  if (!canSave()) return sections;
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(async () => {
+      if ((await loadOffline().catch(() => [])).length) reject(new Error('The Plex server did not answer.'));
+    }, 8000);
+  });
+  try {
+    return await Promise.race([sections, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function setNavOpen(open) {
   document.body.classList.toggle('nav-open', open);
   navEl?.querySelector('.navmenu')?.setAttribute('aria-expanded', String(open));
@@ -339,10 +396,11 @@ async function boot() {
   state.version = status.version;
   state.plex = new Plex({ uri: status.server.uri, token: status.token, clientId: status.clientId, version: status.version });
   try {
-    state.sections = await state.plex.sections();
+    state.sections = await connect();
     state.audioSections = await state.plex.audioSections().catch(() => []);
     state.dvr = await state.plex.liveDvr().catch(() => null);
   } catch (e) {
+    if (canSave() && (await loadOffline().catch(() => [])).length) return bootOffline(app);
     app.replaceChildren(h('main', { class: 'main' }, errorPanel(e)));
     return;
   }
@@ -377,6 +435,7 @@ async function boot() {
   setupFullscreen();
   initCompanion();
   initUpdates();
+  initOffline({ sync: true });
   window.addEventListener('hashchange', route);
   if (!location.hash) location.hash = '#/home';
   else route();
